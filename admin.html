@@ -469,6 +469,12 @@
               <button class="btn" id="promoAudAll" onclick="setPromoAudience('all')" style="flex:1;" data-active="true">👥 All Accounts</button>
               <button class="btn" id="promoAudOne" onclick="setPromoAudience('one')" style="flex:1;" data-active="false">👤 One Person</button>
               <button class="btn" id="promoAudList" onclick="setPromoAudience('list')" style="flex:1;" data-active="false">📋 Custom List</button>
+              <button class="btn" id="promoAudExcept" onclick="setPromoAudience('except')" style="flex:1;" data-active="false">🚫 All Except…</button>
+            </div>
+            <div id="promoExceptWrap" style="display:none;">
+              <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Sends to <b style="color:var(--ink);">all account holders EXCEPT</b> the emails pasted below (one per line, or separated by commas). Use this to resend a promo only to people who missed it.</div>
+              <textarea class="inline-input" id="promoExceptList" rows="6" placeholder="person1@gmail.com&#10;person2@yahoo.com" oninput="updatePromoExceptCount()" style="width:100%;font-size:11px;font-family:monospace;resize:vertical;"></textarea>
+              <div id="promoExceptCount" style="margin-top:6px;font-size:11px;color:#fbbf24;"></div>
             </div>
             <div id="promoCustomListWrap" style="display:none;">
               <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Sending to <span id="promoCustomListCount" style="color:var(--ink);font-weight:900;">0</span> customers from product search:</div>
@@ -1647,7 +1653,8 @@ function setPromoAudience(mode){
   const btns = {
     all: document.getElementById("promoAudAll"),
     one: document.getElementById("promoAudOne"),
-    list: document.getElementById("promoAudList")
+    list: document.getElementById("promoAudList"),
+    except: document.getElementById("promoAudExcept")
   };
   Object.keys(btns).forEach(k => {
     if(btns[k]){
@@ -1657,7 +1664,32 @@ function setPromoAudience(mode){
   });
   document.getElementById("promoSingleWrap").style.display = mode==="one" ? "block" : "none";
   document.getElementById("promoCustomListWrap").style.display = mode==="list" ? "block" : "none";
+  const exceptWrap = document.getElementById("promoExceptWrap");
+  if(exceptWrap) exceptWrap.style.display = mode==="except" ? "block" : "none";
+  if(mode==="except") updatePromoExceptCount();
   if(mode!=="one") promoSelectedEmail = "";
+}
+
+/* "All Except…" audience: everyone with an account, minus the pasted emails */
+function getPromoExceptSet(){
+  const raw = (document.getElementById("promoExceptList")||{}).value || "";
+  return new Set(raw.split(/[\s,;]+/).map(s=>s.trim().toLowerCase()).filter(s=>s.includes("@")));
+}
+function getPromoExceptRecipients(){
+  const skip = getPromoExceptSet();
+  const seen = new Set();
+  return allAccounts.filter(a => {
+    const e = (a.email||"").trim().toLowerCase();
+    if(!e || skip.has(e) || seen.has(e)) return false;
+    seen.add(e); return true;
+  }).map(a => ({email:a.email, name:a.name||"Member"}));
+}
+function updatePromoExceptCount(){
+  const el = document.getElementById("promoExceptCount");
+  if(!el) return;
+  const skipped = getPromoExceptSet().size;
+  const sendTo = getPromoExceptRecipients().length;
+  el.textContent = `Skipping ${skipped} pasted email${skipped===1?"":"s"} → will send to ${sendTo} account holder${sendTo===1?"":"s"}.`;
 }
 
 function setPromoCodeMode(mode){
@@ -1814,6 +1846,12 @@ async function sendPromoEmail(){
     if(!promoCustomList.length){ msg.style.color="#ff6b6b"; msg.textContent="No customers in custom list. Search a product in the Orders tab first."; return; }
     recipients = promoCustomList;
     if(!confirm(`Send this promo to ${recipients.length} customer${recipients.length===1?"":"s"} from your product search?`)) return;
+  } else if(promoAudience==="except"){
+    const skipped = getPromoExceptSet().size;
+    if(!skipped){ msg.style.color="#ff6b6b"; msg.textContent="Paste the emails to skip first (or choose All Accounts)."; return; }
+    recipients = getPromoExceptRecipients();
+    if(!recipients.length){ msg.style.color="#ff6b6b"; msg.textContent="Everyone on the account list is in the skip list — no one to send to."; return; }
+    if(!confirm(`Send this promo to ${recipients.length} account holder${recipients.length===1?"":"s"} (skipping ${skipped} pasted email${skipped===1?"":"s"})?`)) return;
   } else {
     const targetEmail = promoSelectedEmail || document.getElementById("promoSingleEmail").value.trim();
     if(!targetEmail){ msg.style.color="#ff6b6b"; msg.textContent="Please enter or select a recipient email."; return; }
@@ -1858,7 +1896,10 @@ async function sendPromoEmail(){
   // Save to history
   await db.collection("promoHistory").add({
     subject, headline, code: code||null, pct: pct||null,
-    audience: promoAudience==="all" ? `All accounts (${recipients.length})` : recipients[0].email,
+    audience: promoAudience==="all" ? `All accounts (${recipients.length})`
+            : promoAudience==="except" ? `All except pasted list (${recipients.length})`
+            : promoAudience==="list" ? `Custom list (${recipients.length})`
+            : recipients[0].email,
     sentCount: sent, failedCount: failed, failedEmails,
     sentAt: new Date().toISOString(),
     sentBy: ADMIN_EMAIL,
