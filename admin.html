@@ -1823,25 +1823,43 @@ async function sendPromoEmail(){
 
   msg.style.color="#a9a9b5"; msg.textContent=`Sending to ${recipients.length} recipient${recipients.length>1?"s":""}…`;
 
-  let sent=0, failed=0;
-  for(const r of recipients){
+  // Send one at a time with a short pause, to stay well under Resend's 10-per-second limit.
+  // Any that fail get one more try at the end.
+  const pause = (ms) => new Promise(res => setTimeout(res, ms));
+  const sendOne = async (r) => {
     const html = buildPromoEmailHTML({headline, message, code, pct, dealProduct, dealPrice, dealStartDate, dealExpiry, recipientName: r.name});
-    try{
-      await sendWorkerEmail("promo", {
-        recipientName: r.name,
-        recipientEmail: r.email,
-        subject,
-        htmlBody: html,
-      });
-      sent++;
-    } catch(e){ failed++; }
+    await sendWorkerEmail("promo", {
+      recipientName: r.name,
+      recipientEmail: r.email,
+      subject,
+      htmlBody: html,
+    });
+  };
+  let sent=0, failed=0;
+  let retryList=[];
+  for(let i=0;i<recipients.length;i++){
+    const r=recipients[i];
+    msg.textContent=`Sending ${i+1} of ${recipients.length}…`;
+    try{ await sendOne(r); sent++; }
+    catch(e){ retryList.push(r); }
+    await pause(250);
+  }
+  const failedEmails=[];
+  if(retryList.length){
+    msg.textContent=`Retrying ${retryList.length} that didn't go through…`;
+    await pause(3000);
+    for(const r of retryList){
+      try{ await sendOne(r); sent++; }
+      catch(e){ failed++; failedEmails.push(r.email); }
+      await pause(500);
+    }
   }
 
   // Save to history
   await db.collection("promoHistory").add({
     subject, headline, code: code||null, pct: pct||null,
     audience: promoAudience==="all" ? `All accounts (${recipients.length})` : recipients[0].email,
-    sentCount: sent, failedCount: failed,
+    sentCount: sent, failedCount: failed, failedEmails,
     sentAt: new Date().toISOString(),
     sentBy: ADMIN_EMAIL,
   });
@@ -1850,7 +1868,7 @@ async function sendPromoEmail(){
   if(failed===0){
     msg.style.color="#4ade80"; msg.textContent=`✅ Sent to ${sent} recipient${sent>1?"s":""}!`;
   } else {
-    msg.style.color="#fbbf24"; msg.textContent=`⚠️ Sent: ${sent}, Failed: ${failed}`;
+    msg.style.color="#fbbf24"; msg.textContent=`⚠️ Sent: ${sent}, Failed: ${failed} — ${failedEmails.join(", ")}`;
   }
 }
 
