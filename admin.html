@@ -1469,6 +1469,14 @@ function switchTab(name){
 
 /* ══ PAYMENTS ══ */
 let payMethodSel = new Set();
+document.addEventListener("click", e => {
+  const box = document.getElementById("payMethodBox");
+  if(box && box.open && !box.contains(e.target)) box.open = false;
+});
+document.addEventListener("keydown", e => {
+  const box = document.getElementById("payMethodBox");
+  if(e.key === "Escape" && box) box.open = false;
+});
 function togglePayMethod(name, on){
   if(on) payMethodSel.add(name); else payMethodSel.delete(name);
   renderPayments();
