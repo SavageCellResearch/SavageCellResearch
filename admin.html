@@ -400,7 +400,10 @@
       <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Only paid orders appear here (anything not "Pending"). Newest first until you apply a filter.</div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px;">
         <div><div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Payment method</div>
-          <select class="inline-select" id="payMethodFilter" onchange="renderPayments()"><option value="">All methods</option></select></div>
+          <details id="payMethodBox" style="position:relative;">
+            <summary class="inline-select" id="payMethodLabel" style="cursor:pointer;list-style:none;min-width:170px;">All methods</summary>
+            <div id="payMethodList" style="position:absolute;z-index:20;top:100%;left:0;margin-top:4px;min-width:200px;padding:8px 10px;border-radius:10px;background:#1a1a1a;border:1px solid rgba(255,255,255,.18);display:flex;flex-direction:column;gap:6px;font-size:12px;"></div>
+          </details></div>
         <div><div style="font-size:11px;color:var(--muted);margin-bottom:4px;">From</div>
           <input class="inline-input" type="date" id="payFrom" onchange="renderPayments()" /></div>
         <div><div style="font-size:11px;color:var(--muted);margin-bottom:4px;">To</div>
@@ -1465,17 +1468,22 @@ function switchTab(name){
 }
 
 /* ══ PAYMENTS ══ */
+let payMethodSel = new Set();
+function togglePayMethod(name, on){
+  if(on) payMethodSel.add(name); else payMethodSel.delete(name);
+  renderPayments();
+}
 function isPaidOrder(o){ return (o.status||"Pending") !== "Pending" || !!o.cardPaid; }
 function payDate(o){ return (o.cardPaidAt || o.submittedAt || "").slice(0,10); }
 function payMethodOf(o){ return o.paymentMethod || "Unknown"; }
 
 function getFilteredPayments(){
-  const m  = document.getElementById("payMethodFilter").value;
+  const m  = [...payMethodSel];
   const f  = document.getElementById("payFrom").value;
   const t  = document.getElementById("payTo").value;
   const q  = document.getElementById("paySearch").value.trim().toLowerCase();
   return allOrders.filter(isPaidOrder).filter(o => {
-    if(m && payMethodOf(o) !== m) return false;
+    if(m.length && !m.includes(payMethodOf(o))) return false;
     const d = payDate(o);
     if(f && d < f) return false;
     if(t && d > t) return false;
@@ -1488,7 +1496,8 @@ function getFilteredPayments(){
 }
 
 function clearPaymentFilters(){
-  ["payMethodFilter","payFrom","payTo","paySearch"].forEach(id => document.getElementById(id).value = "");
+  payMethodSel = new Set();
+  ["payFrom","payTo","paySearch"].forEach(id => document.getElementById(id).value = "");
   renderPayments();
 }
 
@@ -1506,13 +1515,12 @@ function paymentTable(list, emptyMsg){
 }
 
 function renderPayments(){
-  const sel = document.getElementById("payMethodFilter");
-  if(!sel) return;
-  // rebuild method options from paid orders, keeping the current choice
-  const cur = sel.value;
+  const listEl = document.getElementById("payMethodList");
+  if(!listEl) return;
   const methods = [...new Set(allOrders.filter(isPaidOrder).map(payMethodOf))].sort();
-  sel.innerHTML = `<option value="">All methods</option>` + methods.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
-  sel.value = methods.includes(cur) ? cur : "";
+  payMethodSel = new Set([...payMethodSel].filter(x => methods.includes(x)));
+  listEl.innerHTML = methods.map(x => `<label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" ${payMethodSel.has(x)?"checked":""} onchange="togglePayMethod(this.dataset.m, this.checked)" data-m="${esc(x)}" /> ${esc(x)}</label>`).join("") || `<span style="color:var(--muted);">No payments yet</span>`;
+  document.getElementById("payMethodLabel").textContent = payMethodSel.size ? [...payMethodSel].join(", ") : "All methods";
 
   const list  = getFilteredPayments();
   const cash  = list.filter(o => payMethodOf(o) === "Cash");
@@ -1531,11 +1539,11 @@ function printPayments(){
   const cash  = list.filter(o => payMethodOf(o) === "Cash");
   const other = list.filter(o => payMethodOf(o) !== "Cash");
   const sum = a => a.reduce((x,o) => x + Number(o.total||0), 0);
-  const m = document.getElementById("payMethodFilter").value;
+  const m = [...payMethodSel].join(", ");
   const f = document.getElementById("payFrom").value;
   const t = document.getElementById("payTo").value;
   const q = document.getElementById("paySearch").value.trim();
-  const filters = [m&&`Method: ${m}`, f&&`From: ${f}`, t&&`To: ${t}`, q&&`Search: "${q}"`].filter(Boolean).join("  |  ") || "None (all payments)";
+  const filters = [m&&`Method(s): ${m}`, f&&`From: ${f}`, t&&`To: ${t}`, q&&`Search: "${q}"`].filter(Boolean).join("  |  ") || "None (all payments)";
   const rows = a => a.length ? a.map(o => `<tr><td>${esc(payDate(o)||"—")}</td><td>${esc(o.customerName||"—")}</td><td>${esc(o.orderRef||"—")}</td><td>${esc(payMethodOf(o))}</td><td>${esc(o.status||"—")}</td><td style="text-align:right;">${money(o.total||0)}</td></tr>`).join("") : `<tr><td colspan="6" style="color:#777;">None</td></tr>`;
   const section = (title,a) => `<h2>${title} — ${money(sum(a))} (${a.length})</h2><table><thead><tr><th>Date</th><th>Customer</th><th>Order #</th><th>Method</th><th>Status</th><th style="text-align:right;">Amount</th></tr></thead><tbody>${rows(a)}</tbody></table>`;
   const w = window.open("","_blank");
