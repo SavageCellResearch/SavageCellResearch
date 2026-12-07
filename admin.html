@@ -333,6 +333,7 @@
     <!-- TABS -->
     <div class="tabs">
       <button class="tab active" onclick="switchTab('orders')">📦 Orders</button>
+      <button class="tab" onclick="switchTab('payments')">💵 Payments</button>
       <button class="tab" onclick="switchTab('customers')">👥 Customers</button>
       <button class="tab" onclick="switchTab('accounts')">🔑 Account Holders</button>
       <button class="tab" onclick="switchTab('discounts')">🏷️ Discount Codes</button>
@@ -385,6 +386,31 @@
           </tbody>
         </table>
       </div>
+    </div>
+
+    <!-- PAYMENTS PANEL -->
+    <div class="panel" id="panel-payments">
+      <div class="section-head">
+        <div class="section-title">Payments Received</div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" onclick="loadOrders().then(renderPayments)">🔄 Refresh</button>
+          <button class="btn success" onclick="printPayments()">🖨️ Print / Save PDF</button>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Only paid orders appear here (anything not "Pending"). Newest first until you apply a filter.</div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px;">
+        <div><div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Payment method</div>
+          <select class="inline-select" id="payMethodFilter" onchange="renderPayments()"><option value="">All methods</option></select></div>
+        <div><div style="font-size:11px;color:var(--muted);margin-bottom:4px;">From</div>
+          <input class="inline-input" type="date" id="payFrom" onchange="renderPayments()" /></div>
+        <div><div style="font-size:11px;color:var(--muted);margin-bottom:4px;">To</div>
+          <input class="inline-input" type="date" id="payTo" onchange="renderPayments()" /></div>
+        <div class="search-bar" style="margin:0;flex:1;min-width:200px;"><input type="search" id="paySearch" placeholder="Search name, email, order #…" oninput="renderPayments()" /></div>
+        <button class="btn" onclick="clearPaymentFilters()">Clear filters</button>
+      </div>
+      <div id="paymentsSummary" style="font-size:13px;font-weight:900;margin-bottom:12px;"></div>
+      <div id="paymentsCash"></div>
+      <div id="paymentsOther" style="margin-top:18px;"></div>
     </div>
 
     <!-- CUSTOMERS PANEL -->
@@ -1433,6 +1459,98 @@ function switchTab(name){
   if(name==="applications"){
     loadApplications();
   }
+  if(name==="payments"){
+    if(allOrders.length) renderPayments(); else loadOrders().then(renderPayments);
+  }
+}
+
+/* ══ PAYMENTS ══ */
+function isPaidOrder(o){ return (o.status||"Pending") !== "Pending" || !!o.cardPaid; }
+function payDate(o){ return (o.cardPaidAt || o.submittedAt || "").slice(0,10); }
+function payMethodOf(o){ return o.paymentMethod || "Unknown"; }
+
+function getFilteredPayments(){
+  const m  = document.getElementById("payMethodFilter").value;
+  const f  = document.getElementById("payFrom").value;
+  const t  = document.getElementById("payTo").value;
+  const q  = document.getElementById("paySearch").value.trim().toLowerCase();
+  return allOrders.filter(isPaidOrder).filter(o => {
+    if(m && payMethodOf(o) !== m) return false;
+    const d = payDate(o);
+    if(f && d < f) return false;
+    if(t && d > t) return false;
+    if(q){
+      const hay = `${o.customerName||""} ${o.customerEmail||""} ${o.orderRef||""}`.toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a,b) => (payDate(b)+(b.submittedAt||"")).localeCompare(payDate(a)+(a.submittedAt||"")));
+}
+
+function clearPaymentFilters(){
+  ["payMethodFilter","payFrom","payTo","paySearch"].forEach(id => document.getElementById(id).value = "");
+  renderPayments();
+}
+
+function paymentTable(list, emptyMsg){
+  if(!list.length) return `<div class="empty-state" style="padding:14px;">${emptyMsg}</div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Customer</th><th>Order #</th><th>Method</th><th>Status</th><th style="text-align:right;">Amount</th></tr></thead><tbody>`+
+    list.map(o => `<tr onclick="openOrderDetail('${o.id}')" style="cursor:pointer;">
+      <td style="white-space:nowrap;font-size:12px;">${esc(payDate(o)||"—")}</td>
+      <td style="font-weight:900;">${esc(o.customerName||"—")}<div style="font-size:11px;color:var(--muted);font-weight:400;">${esc(o.customerEmail||"")}</div></td>
+      <td style="font-size:12px;">${esc(o.orderRef||"—")}</td>
+      <td style="font-size:12px;font-weight:900;">${esc(payMethodOf(o))}</td>
+      <td style="font-size:12px;">${esc(o.status||"—")}</td>
+      <td style="text-align:right;font-weight:900;">${money(o.total||0)}</td>
+    </tr>`).join("")+`</tbody></table></div>`;
+}
+
+function renderPayments(){
+  const sel = document.getElementById("payMethodFilter");
+  if(!sel) return;
+  // rebuild method options from paid orders, keeping the current choice
+  const cur = sel.value;
+  const methods = [...new Set(allOrders.filter(isPaidOrder).map(payMethodOf))].sort();
+  sel.innerHTML = `<option value="">All methods</option>` + methods.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+  sel.value = methods.includes(cur) ? cur : "";
+
+  const list  = getFilteredPayments();
+  const cash  = list.filter(o => payMethodOf(o) === "Cash");
+  const other = list.filter(o => payMethodOf(o) !== "Cash");
+  const sum = a => a.reduce((x,o) => x + Number(o.total||0), 0);
+  document.getElementById("paymentsSummary").innerHTML =
+    `Total: ${money(sum(list))} (${list.length}) &nbsp;·&nbsp; Cash: ${money(sum(cash))} (${cash.length}) &nbsp;·&nbsp; Other: ${money(sum(other))} (${other.length})`;
+  document.getElementById("paymentsCash").innerHTML =
+    `<div class="section-title" style="font-size:15px;margin-bottom:8px;">💵 Cash Payments — ${money(sum(cash))}</div>` + paymentTable(cash, "No cash payments match.");
+  document.getElementById("paymentsOther").innerHTML =
+    `<div class="section-title" style="font-size:15px;margin-bottom:8px;">💳 Other Payments — ${money(sum(other))}</div>` + paymentTable(other, "No other payments match.");
+}
+
+function printPayments(){
+  const list  = getFilteredPayments();
+  const cash  = list.filter(o => payMethodOf(o) === "Cash");
+  const other = list.filter(o => payMethodOf(o) !== "Cash");
+  const sum = a => a.reduce((x,o) => x + Number(o.total||0), 0);
+  const m = document.getElementById("payMethodFilter").value;
+  const f = document.getElementById("payFrom").value;
+  const t = document.getElementById("payTo").value;
+  const q = document.getElementById("paySearch").value.trim();
+  const filters = [m&&`Method: ${m}`, f&&`From: ${f}`, t&&`To: ${t}`, q&&`Search: "${q}"`].filter(Boolean).join("  |  ") || "None (all payments)";
+  const rows = a => a.length ? a.map(o => `<tr><td>${esc(payDate(o)||"—")}</td><td>${esc(o.customerName||"—")}</td><td>${esc(o.orderRef||"—")}</td><td>${esc(payMethodOf(o))}</td><td>${esc(o.status||"—")}</td><td style="text-align:right;">${money(o.total||0)}</td></tr>`).join("") : `<tr><td colspan="6" style="color:#777;">None</td></tr>`;
+  const section = (title,a) => `<h2>${title} — ${money(sum(a))} (${a.length})</h2><table><thead><tr><th>Date</th><th>Customer</th><th>Order #</th><th>Method</th><th>Status</th><th style="text-align:right;">Amount</th></tr></thead><tbody>${rows(a)}</tbody></table>`;
+  const w = window.open("","_blank");
+  if(!w){ alert("Please allow pop-ups for this page to print."); return; }
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>SavageCell Payments Report</title>
+  <style>body{font-family:Arial,sans-serif;color:#111;margin:28px;font-size:12px;}h1{font-size:20px;margin:0 0 4px;}h2{font-size:14px;margin:22px 0 6px;}
+  table{width:100%;border-collapse:collapse;}th,td{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left;}th{background:#f2f2f2;font-size:11px;text-transform:uppercase;}
+  .meta{color:#555;margin-bottom:10px;}.tot{font-size:14px;font-weight:bold;margin-top:20px;border-top:2px solid #111;padding-top:8px;}</style></head><body>
+  <h1>SavageCell Research — Payments Report</h1>
+  <div class="meta">Generated: ${new Date().toLocaleString()}<br/>Filters: ${esc(filters)}</div>
+  ${section("Cash Payments",cash)}${section("Other Payments",other)}
+  <div class="tot">Grand total: ${money(sum(list))} (${list.length} payments) &nbsp;|&nbsp; Cash: ${money(sum(cash))} &nbsp;|&nbsp; Other: ${money(sum(other))}</div>
+  </body></html>`);
+  w.document.close(); w.focus();
+  setTimeout(() => w.print(), 300);
 }
 
 
