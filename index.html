@@ -92,6 +92,9 @@
     .stat{border:1px solid rgba(255,255,255,.10);background:rgba(0,0,0,.25);border-radius:18px;padding:12px;}
     .stat b{display:block;font-size:12px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px;}
     .stat .big{font-weight:980;font-size:16px;letter-spacing:.2px;}
+    .pimg{width:100%;aspect-ratio:1/1;background:#0b0c0f;overflow:hidden;}
+    .pimg img{width:100%;height:100%;object-fit:cover;display:block;}
+    .d-img img{display:block;width:100%;max-width:360px;margin:0 auto 14px;border-radius:14px;border:1px solid rgba(255,255,255,.1);}
     .grid{margin-top:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);}
     @media(min-width:1600px){.grid{grid-template-columns:repeat(4,minmax(0,1fr));}}
     @media(max-width:1080px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
@@ -533,6 +536,7 @@
     <div class="drawer-head"><b>Product Details</b><button class="x" data-close="detailBackdrop" aria-label="Close">✕</button></div>
     <div class="drawer-body">
       <div class="pane left">
+        <div class="d-img" id="dImg"></div>
         <h3 class="d-title" id="dTitle">—</h3>
         <div class="d-meta" id="dMeta"></div>
         <p class="d-desc" id="dDesc"></p>
@@ -1376,9 +1380,9 @@ function render(scrollAfter=false){
   list.forEach(it=>{
     const minP=itemMinPrice(it),maxP=itemMaxPrice(it),range=(minP===maxP)?money(minP):`${money(minP)}–${money(maxP)}`;
     const card=document.createElement("article");card.className="card";
-    card.innerHTML=`<div class="top"><div style="min-width:0"><h3 class="name">${esc(it.name)}</h3><div class="tagrow"><span class="tag red">${esc(getCatLabel(it.cat))}</span><span class="tag mono">${esc(it.id.toUpperCase())}</span></div></div><div class="price">${range}<small>${it.variants.length>1?"range":""}</small></div></div><div class="mid"><div style="color:var(--muted);font-weight:850;font-size:12px;letter-spacing:.12em;text-transform:uppercase;">${esc(CAT_DESC[it.cat]||"")}</div><div class="strengths">${it.variants.map((v,i)=>`<button class="strength" data-idx="${i}">${esc(v.strength)}</button>`).join("")}</div></div><div class="footer"><div class="mini">Tap <span class="kbd">View</span> for details</div><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-view="1">👁 View</button><button class="btn primary" data-add="1">🛒 Add</button></div></div>`;
+    card.innerHTML=`<div class="pimg"><img src="${esc(imgFor(it,it.variants[0]))}" alt="${esc(it.name)}" loading="lazy" onerror="this.parentNode.style.display='none'"></div><div class="top"><div style="min-width:0"><h3 class="name">${esc(it.name)}</h3><div class="tagrow"><span class="tag red">${esc(getCatLabel(it.cat))}</span><span class="tag mono">${esc(it.id.toUpperCase())}</span></div></div><div class="price">${range}<small>${it.variants.length>1?"range":""}</small></div></div><div class="mid"><div style="color:var(--muted);font-weight:850;font-size:12px;letter-spacing:.12em;text-transform:uppercase;">${esc(CAT_DESC[it.cat]||"")}</div><div class="strengths">${it.variants.map((v,i)=>`<button class="strength" data-idx="${i}">${esc(v.strength)}</button>`).join("")}</div></div><div class="footer"><div class="mini">Tap <span class="kbd">View</span> for details</div><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-view="1">👁 View</button><button class="btn primary" data-add="1">🛒 Add</button></div></div>`;
     it._active=0;
-    card.querySelectorAll(".strength").forEach(btn=>{btn.onclick=()=>{card.querySelectorAll(".strength").forEach(b=>b.dataset.active="false");btn.dataset.active="true";it._active=Number(btn.dataset.idx);if(card._rs)card._rs();const v=it.variants[it._active];card.querySelector(".price").innerHTML=`${money(v.price)}<small>${esc(v.strength)}</small>`;};});
+    card.querySelectorAll(".strength").forEach(btn=>{btn.onclick=()=>{card.querySelectorAll(".strength").forEach(b=>b.dataset.active="false");btn.dataset.active="true";it._active=Number(btn.dataset.idx);if(card._rs)card._rs();const v=it.variants[it._active];card.querySelector(".price").innerHTML=`${money(v.price)}<small>${esc(v.strength)}</small>`;const pim=card.querySelector(".pimg img");if(pim){pim.parentNode.style.display="";pim.src=imgFor(it,v);}};});
     const first=card.querySelector(".strength");if(first)first.dataset.active="true";
     card.querySelector("[data-view]").onclick=()=>openDetail(it,it.variants[it._active||0]);
     const addBtn=card.querySelector("[data-add]");
@@ -1418,6 +1422,7 @@ function updateDetailVariant(variant){state.detail.variant=variant;refreshDetail
 function refreshDetailStock(variant){
   const item=state.detail.item,sk=stockOf(item,variant),btn=document.getElementById("addToCart"),out=(sk!==null&&sk<=0);
   btn.disabled=out;btn.textContent=out?"Out of stock":"🛒 Add to Cart";
+  document.getElementById("dImg").innerHTML=`<img src="${esc(imgFor(item,variant))}" alt="${esc(item.name)} ${esc(variant.strength)}" onerror="this.style.display='none'">`;
   const inv=INV[invKey(item.id,variant.strength)],box=document.getElementById("dCoa");
   box.innerHTML="";
   if(inv&&inv.coa){
