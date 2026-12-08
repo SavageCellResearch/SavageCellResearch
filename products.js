@@ -54,3 +54,5 @@ const ITEMS=[
 function invKey(id,strength){return String(id)+"__"+String(strength).replace(/[^A-Za-z0-9]+/g,"-");}
 const INV_META={};
 ITEMS.forEach(it=>it.variants.forEach(v=>{INV_META[invKey(it.id,v.strength)]={itemId:it.id,name:it.name,strength:v.strength};}));
+
+function imgFor(item,variant){return "images/"+invKey(item.id,variant.strength).toLowerCase()+".webp";}
