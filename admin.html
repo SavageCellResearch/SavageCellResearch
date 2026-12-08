@@ -334,6 +334,7 @@
     <div class="tabs">
       <button class="tab active" onclick="switchTab('orders')">📦 Orders</button>
       <button class="tab" onclick="switchTab('payments')">💵 Payments</button>
+      <button class="tab" onclick="switchTab('inventory')">📦 Inventory</button>
       <button class="tab" onclick="switchTab('customers')">👥 Customers</button>
       <button class="tab" onclick="switchTab('accounts')">🔑 Account Holders</button>
       <button class="tab" onclick="switchTab('discounts')">🏷️ Discount Codes</button>
@@ -414,6 +415,18 @@
       <div id="paymentsSummary" style="font-size:13px;font-weight:900;margin-bottom:12px;"></div>
       <div id="paymentsCash"></div>
       <div id="paymentsOther" style="margin-top:18px;"></div>
+    </div>
+
+    <!-- INVENTORY PANEL -->
+    <div class="panel" id="panel-inventory">
+      <div class="section-head">
+        <div class="section-title">Inventory &amp; Lots</div>
+        <button class="btn" onclick="loadInventoryAdmin()">🔄 Refresh</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Add a lot when a shipment arrives. Stock comes off automatically (oldest lot first) when an order is marked Payment Confirmed. Products with no lots yet are not tracked and stay available on the site.</div>
+      <div class="search-bar"><input type="search" id="invSearch" placeholder="Find a product by name or strength…" oninput="renderInventory()" /></div>
+      <div id="invSummary" style="font-size:13px;font-weight:900;margin-bottom:12px;"></div>
+      <div id="inventoryList"></div>
     </div>
 
     <!-- CUSTOMERS PANEL -->
@@ -627,6 +640,7 @@
   </div>
 </div>
 
+<script src="products.js"></script>
 <script>
 /* ══ FIREBASE ══ */
 const firebaseConfig = {
@@ -742,6 +756,7 @@ async function checkCardPayments(){
           });
         }catch(e){ console.warn("Could not mark order paid:", o.orderRef, e); continue; }
         if(!claimed) continue;
+        try{ await deductInventoryForOrder(o, {silent:true}); }catch(e){ console.warn("Inventory deduction failed for card order:", o.orderRef, e); }
         const who = o.customerName || o.customerEmail || o.orderRef;
         confirmedNames.push(who);
         try{
@@ -925,7 +940,23 @@ function filterOrders(){
 
 async function updateOrderStatus(id, status){
   try{
+    const ord = allOrders.find(o => o.id === id);
+    const prev = (ord && ord.status) || "Pending";
+    // Pending -> paid: take stock out first (ask before going negative)
+    if(ord && prev === "Pending" && status !== "Pending"){
+      try{
+        const r = await deductInventoryForOrder(ord);
+        if(r.cancelled){ filterOrders(); return; }
+        if(r.short && r.short.length) alert("Heads up: not enough stock for " + r.short.map(x=>`${x.name} ${x.strength} (short ${x.short})`).join(", ") + ". Stock was set to 0 for those items.");
+      }catch(e){ console.warn("Inventory deduction failed:", e); alert("Order will be updated, but inventory could not be adjusted. Check the Inventory tab."); }
+    }
     await db.collection("orders").doc(id).update({status});
+    if(ord){
+      ord.status = status;
+      if(prev !== "Pending" && status === "Pending"){
+        try{ await restockInventoryForOrder(ord); }catch(e){ console.warn("Restock failed:", e); alert("Status changed, but stock could not be returned. Check the Inventory tab."); }
+      }
+    }
     // Auto-send receipt when marked Confirmed
     if(status === "Payment Confirmed"){
       const order = allOrders.find(o => o.id === id);
@@ -960,8 +991,12 @@ async function updateTracking(id, trackingNumber){
 }
 
 async function deleteOrder(id){
-  if(!confirm("Delete this order? This cannot be undone.")) return;
+  const ordDel = allOrders.find(o => o.id === id);
+  if(!confirm("Delete this order? This cannot be undone." + (ordDel && ordDel.inventoryDeducted ? "\n\nIts vials will be returned to inventory." : ""))) return;
   try{
+    if(ordDel && ordDel.inventoryDeducted){
+      try{ await restockInventoryForOrder(ordDel); }catch(e){ console.warn("Restock failed:", e); alert("Could not return stock to inventory. Check the Inventory tab after deleting."); }
+    }
     await db.collection("orders").doc(id).delete();
     allOrders = allOrders.filter(o => o.id !== id);
     renderOrders(allOrders);
@@ -1413,6 +1448,7 @@ function openOrderDetail(id){
       ${o.discountTotal>0?`<div class="modal-row"><span class="label">Discounts</span><span class="val" style="color:var(--green);">-${money(o.discountTotal)}</span></div>`:""}
       <div class="modal-row"><span class="label">Total</span><span class="val" style="font-size:16px;font-weight:980;">${money(o.total||0)}</span></div>
       <div class="modal-row"><span class="label">Payment</span><span class="val">${esc(o.paymentMethod||"—")}</span></div>
+      ${Array.isArray(o.lotsUsed)&&o.lotsUsed.length?`<div class="modal-row" style="align-items:flex-start;"><span class="label">Lots used</span><span class="val" style="text-align:right;font-size:12px;">${o.lotsUsed.map(u=>`${esc(u.name)} ${esc(u.strength)}: ${(u.lots||[]).map(l=>`${esc(l.lot)} ×${l.qty}`).join(", ")||"—"}`).join("<br>")}</span></div>`:""}
       ${o.orderRef?`<div class="modal-row"><span class="label">Order Ref</span><span class="val" style="font-family:monospace;">${esc(o.orderRef)}</span></div>`:""}
       ${o.paymentMethod==="Credit Card"?`<div class="modal-row"><span class="label">3thix Card Payment</span><span class="val" style="color:${o.cardPaid?"var(--green)":"var(--yellow)"};">${o.cardPaid?`✅ Paid${o.cardPaidAt?` ${esc(new Date(o.cardPaidAt).toLocaleString())}`:""}${o.receiptSent===false?" — ⚠️ receipt not sent":""}`:"⏳ Not paid yet"}</span></div>`:""}
       <div class="modal-row"><span class="label">Fulfillment</span><span class="val">${esc(o.fulfillment||o.method||"—")}</span></div>
@@ -1462,9 +1498,276 @@ function switchTab(name){
   if(name==="applications"){
     loadApplications();
   }
+  if(name==="inventory"){
+    loadInventoryAdmin();
+  }
   if(name==="payments"){
     if(allOrders.length) renderPayments(); else loadOrders().then(renderPayments);
   }
+}
+
+/* ══ INVENTORY & LOTS ══ */
+let invDocs = {};
+let invLoaded = false;
+const invOpen = new Set();
+const todayISO = () => new Date().toISOString().slice(0,10);
+const invStock = d => (d && Array.isArray(d.lots)) ? d.lots.reduce((a,l)=>a+Math.max(0,Number(l.remaining)||0),0) : 0;
+const invTracked = d => !!(d && Array.isArray(d.lots) && d.lots.length);
+const invVal = id => (document.getElementById(id)||{}).value || "";
+
+async function loadInventoryAdmin(){
+  try{
+    const snap = await db.collection("inventory").get();
+    invDocs = {}; snap.forEach(d => invDocs[d.id] = d.data());
+    invLoaded = true;
+  }catch(e){
+    document.getElementById("inventoryList").innerHTML = `<div class="empty-state">Error loading inventory. Make sure the Firestore rules include the "inventory" and "productCoaFiles" collections.</div>`;
+    return;
+  }
+  renderInventory();
+}
+async function ensureInvLoaded(){
+  if(invLoaded) return;
+  try{
+    const snap = await db.collection("inventory").get();
+    invDocs = {}; snap.forEach(d => invDocs[d.id] = d.data());
+    invLoaded = true;
+  }catch(e){ console.warn("Inventory not available:", e); }
+}
+async function refreshInvDoc(key){
+  const s = await db.collection("inventory").doc(key).get();
+  if(s.exists) invDocs[key] = s.data(); else delete invDocs[key];
+  renderInventory();
+}
+
+function renderInventory(){
+  const list = document.getElementById("inventoryList");
+  if(!list) return;
+  const q = invVal("invSearch").trim().toLowerCase();
+  let tracked=0, low=0, out=0;
+  const rows = [];
+  ITEMS.forEach(it => it.variants.forEach(v => {
+    const key = invKey(it.id, v.strength), d = invDocs[key], isT = invTracked(d), stock = invStock(d);
+    const thr = (d && d.lowStockThreshold != null) ? d.lowStockThreshold : 10;
+    let badge, color;
+    if(!isT){ badge="Not tracked"; color="var(--muted)"; }
+    else if(stock<=0){ badge="Out of stock"; color="#ff6b6b"; out++; tracked++; }
+    else if(stock<=thr){ badge="Low"; color="var(--yellow)"; low++; tracked++; }
+    else { badge="In stock"; color="var(--green)"; tracked++; }
+    if(q && !`${it.name} ${v.strength}`.toLowerCase().includes(q)) return;
+    const lots = (d && Array.isArray(d.lots)) ? d.lots : [];
+    const lotRows = lots.length ? `<table style="width:100%;margin:8px 0;"><thead><tr><th>Lot</th><th>Received</th><th>Remaining</th><th>Date</th><th></th></tr></thead><tbody>`+
+      lots.map(l => `<tr><td style="font-weight:900;">${esc(l.lot)}</td><td>${Number(l.received)||0}</td><td>${Number(l.remaining)||0}</td><td style="font-size:12px;">${esc(l.date||"—")}</td>
+        <td style="white-space:nowrap;"><button class="btn" style="font-size:11px;padding:4px 8px;" onclick="invAdjustLot('${key}','${esc(l.lot).replace(/'/g,"&#39;")}')">Adjust</button>
+        <button class="btn danger" style="font-size:11px;padding:4px 8px;" onclick="invRemoveLot('${key}','${esc(l.lot).replace(/'/g,"&#39;")}')">Remove</button></td></tr>`).join("")+`</tbody></table>`
+      : `<div style="color:var(--muted);font-size:12px;margin:8px 0;">No lots yet.</div>`;
+    const coa = d && d.coa;
+    const coaBlock = (coa ? `<div style="font-size:12px;margin-bottom:8px;">📄 <b>${esc(coa.title||"COA")}</b>${coa.lot?" · Lot "+esc(coa.lot):""} · ${Math.round((coa.sizeBytes||0)/1024)} KB
+        <button class="btn danger" style="font-size:11px;padding:4px 8px;margin-left:8px;" onclick="invRemoveCoa('${key}')">Remove COA</button></div>` : `<div style="color:var(--muted);font-size:12px;margin-bottom:8px;">No COA uploaded.</div>`)+
+      `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <input type="file" id="coaFile-${key}" accept="application/pdf,image/png,image/jpeg" style="font-size:12px;max-width:220px;" />
+        <input class="inline-input" id="coaTitle-${key}" placeholder="Title (optional)" style="width:150px;" />
+        <input class="inline-input" id="coaLot-${key}" placeholder="Lot (optional)" style="width:110px;" />
+        <button class="btn success" style="font-size:12px;" onclick="invUploadCoa('${key}')">${coa?"Replace":"Upload"} COA</button></div>`;
+    rows.push(`<details data-key="${key}" ${invOpen.has(key)?"open":""} ontoggle="invToggle(this)" style="border:1px solid rgba(255,255,255,.08);border-radius:12px;margin-bottom:8px;background:rgba(255,255,255,.02);">
+      <summary style="cursor:pointer;padding:12px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <b style="min-width:180px;">${esc(it.name)} <span style="color:var(--muted);font-weight:700;">• ${esc(v.strength)}</span></b>
+        <span style="color:${color};font-weight:900;font-size:12px;">${badge}</span>
+        <span style="font-size:12px;color:var(--muted);">${isT?`${stock} in stock`:""}</span>
+        ${coa?`<span style="font-size:11px;color:var(--muted);">📄 COA</span>`:""}
+      </summary>
+      <div style="padding:0 14px 14px;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
+          <span style="font-size:12px;color:var(--muted);">Low-stock level</span>
+          <input class="inline-input" id="lowLvl-${key}" type="number" min="0" value="${thr}" style="width:80px;" />
+          <button class="btn" style="font-size:12px;" onclick="invSaveThreshold('${key}')">Save</button>
+        </div>
+        <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-top:10px;">Lots</div>
+        ${lotRows}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+          <input class="inline-input" id="lotNo-${key}" placeholder="Lot number" style="width:130px;" />
+          <input class="inline-input" id="lotQty-${key}" type="number" min="1" placeholder="Qty received" style="width:110px;" />
+          <input class="inline-input" id="lotDate-${key}" type="date" value="${todayISO()}" style="width:150px;" />
+          <button class="btn success" style="font-size:12px;" onclick="invAddLot('${key}')">+ Add lot</button>
+        </div>
+        <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;">Certificate of analysis (PDF, PNG or JPG, up to 4 MB)</div>
+        <div style="margin-top:6px;">${coaBlock}</div>
+      </div>
+    </details>`);
+  }));
+  document.getElementById("invSummary").textContent = `${tracked} tracked · ${low} low · ${out} out of stock`;
+  list.innerHTML = rows.join("") || `<div class="empty-state">No products match.</div>`;
+}
+function invToggle(el){ if(el.open) invOpen.add(el.dataset.key); else invOpen.delete(el.dataset.key); }
+
+async function invSaveThreshold(key){
+  const n = parseInt(invVal("lowLvl-"+key),10);
+  if(!(n>=0)){ alert("Enter 0 or more."); return; }
+  const m = INV_META[key];
+  try{
+    await db.collection("inventory").doc(key).set({itemId:m.itemId,name:m.name,strength:m.strength,lowStockThreshold:n},{merge:true});
+    await refreshInvDoc(key);
+  }catch(e){ alert("Could not save."); }
+}
+async function invAddLot(key){
+  const lot = invVal("lotNo-"+key).trim(), qty = parseInt(invVal("lotQty-"+key),10), date = invVal("lotDate-"+key) || todayISO();
+  if(!lot || !(qty>0)){ alert("Enter a lot number and a quantity greater than 0."); return; }
+  const ref = db.collection("inventory").doc(key), m = INV_META[key];
+  try{
+    await db.runTransaction(async tx => {
+      const s = await tx.get(ref), d = s.exists ? s.data() : {};
+      const lots = Array.isArray(d.lots) ? d.lots.map(l=>({...l})) : [];
+      const ex = lots.find(l => l.lot === lot);
+      if(ex){ ex.received=(Number(ex.received)||0)+qty; ex.remaining=(Number(ex.remaining)||0)+qty; }
+      else lots.push({lot, received:qty, remaining:qty, date, addedAt:new Date().toISOString()});
+      tx.set(ref,{itemId:m.itemId,name:m.name,strength:m.strength,lowStockThreshold:d.lowStockThreshold!=null?d.lowStockThreshold:10,lots},{merge:true});
+    });
+    invOpen.add(key);
+    await refreshInvDoc(key);
+  }catch(e){ alert("Could not add lot. Make sure the Firestore rules include the inventory collection."); }
+}
+async function invAdjustLot(key, lot){
+  const cur = ((invDocs[key]||{}).lots||[]).find(l => l.lot===lot);
+  if(!cur) return;
+  const v = prompt(`Set remaining vials for lot ${lot} (currently ${cur.remaining}).\nUse this to correct counts for damaged, sample or lost vials:`, cur.remaining);
+  if(v===null) return;
+  const n = parseInt(v,10);
+  if(!(n>=0)){ alert("Enter 0 or more."); return; }
+  const ref = db.collection("inventory").doc(key);
+  try{
+    await db.runTransaction(async tx => {
+      const s = await tx.get(ref), lots = (s.data().lots||[]).map(l=>({...l}));
+      const l = lots.find(x => x.lot===lot); if(l) l.remaining = n;
+      tx.update(ref,{lots});
+    });
+    await refreshInvDoc(key);
+  }catch(e){ alert("Could not adjust lot."); }
+}
+async function invRemoveLot(key, lot){
+  if(!confirm(`Remove lot ${lot}? Its remaining vials will no longer count as stock.`)) return;
+  const ref = db.collection("inventory").doc(key);
+  try{
+    await db.runTransaction(async tx => {
+      const s = await tx.get(ref), lots = (s.data().lots||[]).filter(l => l.lot!==lot);
+      tx.update(ref,{lots});
+    });
+    await refreshInvDoc(key);
+  }catch(e){ alert("Could not remove lot."); }
+}
+
+/* COA uploads — stored in Firestore as base64 chunks, same approach as Tactical Aminos */
+async function invUploadCoa(key){
+  const f = (document.getElementById("coaFile-"+key)||{}).files?.[0];
+  if(!f){ alert("Choose a file first."); return; }
+  if(f.size > 4*1024*1024){ alert("File must be 4 MB or smaller."); return; }
+  if(!["application/pdf","image/png","image/jpeg"].includes(f.type)){ alert("Use a PDF, PNG or JPG."); return; }
+  const m = INV_META[key];
+  try{
+    const b64 = await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]||""); r.onerror=rej; r.readAsDataURL(f); });
+    if(f.type==="application/pdf" && atob(b64.slice(0,8)).slice(0,4)!=="%PDF"){ alert("That doesn't look like a valid PDF."); return; }
+    const version = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now()+"-"+Math.random().toString(36).slice(2));
+    const chunks = b64.match(/.{1,262144}/g) || [];
+    const old = (invDocs[key]||{}).coa;
+    const batch = db.batch();
+    chunks.forEach((c,i)=>batch.set(db.collection("productCoaFiles").doc(`${version}-${i}`),{data:c}));
+    const meta = {title:invVal("coaTitle-"+key).trim()||f.name, lot:invVal("coaLot-"+key).trim(), mimeType:f.type, version, chunks:chunks.length, sizeBytes:f.size, uploadedAt:new Date().toISOString()};
+    batch.set(db.collection("inventory").doc(key),{itemId:m.itemId,name:m.name,strength:m.strength,coa:meta},{merge:true});
+    if(old && old.version) for(let i=0;i<(old.chunks||0);i++) batch.delete(db.collection("productCoaFiles").doc(`${old.version}-${i}`));
+    await batch.commit();
+    invOpen.add(key);
+    await refreshInvDoc(key);
+    alert("COA uploaded.");
+  }catch(e){ console.error(e); alert("COA upload failed. Make sure the Firestore rules include productCoaFiles."); }
+}
+async function invRemoveCoa(key){
+  const old = (invDocs[key]||{}).coa;
+  if(!old || !confirm("Remove this COA?")) return;
+  try{
+    const batch = db.batch();
+    batch.update(db.collection("inventory").doc(key),{coa:firebase.firestore.FieldValue.delete()});
+    for(let i=0;i<(old.chunks||0);i++) batch.delete(db.collection("productCoaFiles").doc(`${old.version}-${i}`));
+    await batch.commit();
+    await refreshInvDoc(key);
+  }catch(e){ alert("Could not remove COA."); }
+}
+
+/* ── Automatic deduction / restock (called from order status changes) ── */
+function orderItems(o){
+  const snap = Array.isArray(o.cartSnapshot) ? o.cartSnapshot : [];
+  return snap.filter(x => x && x.itemId && x.strength && Number(x.qty)>0).map(x => ({itemId:x.itemId,name:x.name,strength:x.strength,qty:Number(x.qty)}));
+}
+function fifoLots(lots){
+  return lots.map((l,i)=>({l,i})).sort((a,b)=> (a.l.date||"").localeCompare(b.l.date||"") || (a.l.addedAt||"").localeCompare(b.l.addedAt||"") || a.i-b.i);
+}
+async function deductInventoryForOrder(order, {silent=false}={}){
+  if(order.inventoryDeducted) return {ok:true};
+  const items = orderItems(order);
+  if(!items.length) return {ok:true};
+  await ensureInvLoaded();
+  const need = {};
+  items.forEach(it => { const k=invKey(it.itemId,it.strength); need[k]=(need[k]||0)+it.qty; });
+  const tracked = Object.keys(need).filter(k => invTracked(invDocs[k]));
+  if(!tracked.length) return {ok:true};
+  const short = tracked.filter(k => invStock(invDocs[k]) < need[k]);
+  if(short.length && !silent){
+    const list = short.map(k => `• ${INV_META[k].name} ${INV_META[k].strength}: need ${need[k]}, have ${invStock(invDocs[k])}`).join("\n");
+    if(!confirm(`Not enough stock for this order:\n${list}\n\nContinue anyway? Stock will go to 0 for those items.`)) return {ok:false, cancelled:true};
+  }
+  const orderRef = db.collection("orders").doc(order.id);
+  const result = await db.runTransaction(async tx => {
+    const os = await tx.get(orderRef);
+    if(os.exists && os.data().inventoryDeducted) return {already:true};
+    const refs = tracked.map(k => db.collection("inventory").doc(k));
+    const snaps = await Promise.all(refs.map(r => tx.get(r)));
+    const used = [], shortList = [], updates = [];
+    snaps.forEach((s,idx) => {
+      const k = tracked[idx], d = s.exists ? s.data() : null;
+      if(!d || !Array.isArray(d.lots) || !d.lots.length) return;
+      const lots = d.lots.map(l => ({...l}));
+      let left = need[k]; const take = [];
+      fifoLots(lots).forEach(({l}) => {
+        if(left<=0) return;
+        const r = Math.max(0, Number(l.remaining)||0), t = Math.min(r,left);
+        if(t>0){ l.remaining = r-t; left -= t; take.push({lot:l.lot, qty:t}); }
+      });
+      const m = INV_META[k];
+      used.push({key:k, itemId:m.itemId, name:m.name, strength:m.strength, qty:need[k]-left, lots:take});
+      if(left>0) shortList.push({name:m.name, strength:m.strength, short:left});
+      updates.push([refs[idx], lots]);
+    });
+    updates.forEach(([ref,lots]) => tx.update(ref,{lots}));
+    tx.update(orderRef,{inventoryDeducted:true, lotsUsed:used, inventoryShort:shortList});
+    return {used, shortList};
+  });
+  if(result.used){
+    order.inventoryDeducted = true; order.lotsUsed = result.used; order.inventoryShort = result.shortList;
+    loadInventoryAdmin().catch(()=>{});
+  }
+  return {ok:true, short: result.shortList||[]};
+}
+async function restockInventoryForOrder(order){
+  if(!order || !order.inventoryDeducted) return;
+  const orderRef = db.collection("orders").doc(order.id);
+  await db.runTransaction(async tx => {
+    const os = await tx.get(orderRef), od = os.exists ? os.data() : {};
+    if(!od.inventoryDeducted) return;
+    const used = Array.isArray(od.lotsUsed) ? od.lotsUsed : [];
+    const refs = used.map(u => db.collection("inventory").doc(u.key));
+    const snaps = await Promise.all(refs.map(r => tx.get(r)));
+    snaps.forEach((s,i) => {
+      if(!s.exists) return;
+      const lots = (s.data().lots||[]).map(l => ({...l}));
+      (used[i].lots||[]).forEach(t => {
+        const l = lots.find(x => x.lot===t.lot);
+        if(l) l.remaining = (Number(l.remaining)||0) + t.qty;
+        else lots.push({lot:t.lot, received:t.qty, remaining:t.qty, date:todayISO(), addedAt:new Date().toISOString()});
+      });
+      tx.update(refs[i],{lots});
+    });
+    tx.update(orderRef,{inventoryDeducted:false, lotsUsed:firebase.firestore.FieldValue.delete(), inventoryShort:firebase.firestore.FieldValue.delete()});
+  });
+  order.inventoryDeducted = false; delete order.lotsUsed; delete order.inventoryShort;
+  loadInventoryAdmin().catch(()=>{});
 }
 
 /* ══ PAYMENTS ══ */
