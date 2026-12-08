@@ -498,7 +498,7 @@
           </div>
           <div class="totals">
             <div class="tile"><b>Subtotal</b><div class="val" id="subTotal">$0.00</div><div class="sub" id="subMeta">—</div></div>
-            <div class="tile" id="ccFeeTile" style="display:none;"><b style="color:#fbbf24;">CC Fee (3%)</b><div class="val" id="ccFeeEl" style="color:#fbbf24;">$0.00</div><div class="sub">Processing</div></div>
+            <div class="tile" id="ccFeeTile" style="display:none;"><b style="color:#fbbf24;">Card Fee (6%)</b><div class="val" id="ccFeeEl" style="color:#fbbf24;">$0.00</div><div class="sub">Processing</div></div>
             <div class="tile"><b>Total</b><div class="val" id="grandTotal">$0.00</div><div class="sub" id="totalSub">—</div></div>
           </div>
         </div>
@@ -543,7 +543,7 @@
         <div id="ccPayNotice" style="display:none;margin-top:8px;padding:12px 14px;border-radius:12px;background:rgba(96,165,250,.06);border:1px solid rgba(96,165,250,.35);font-size:12px;color:rgba(242,242,242,.9);line-height:1.7;">
           <b style="font-size:13px;color:#93c5fd;">💳 Paying by Card</b><br/>
           After you submit your order, your confirmation email will include a <b style="color:#fff;">secure Pay Now link</b> for your exact total.<br/>
-          Payment is processed by our partner <b style="color:#fff;">3thix</b>. Their checkout page will show their processing fee before you pay.
+          A <b style="color:#fff;">6% card processing fee</b> is added to your order total when you pay by card. Payment is processed by our partner <b style="color:#fff;">3thix</b>.
         </div>
         <div style="margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(208,21,31,.10);border:1px solid rgba(208,21,31,.35);font-size:12px;color:rgba(242,242,242,.85);line-height:1.5;">
           ⚠️ <strong style="color:#fff;">Important:</strong> When sending payment through your selected app, do <strong style="color:#fff;">not</strong> include product names in the payment note or memo field.
@@ -1573,6 +1573,7 @@ function computeDiscounts(){
   return discounts;
 }
 
+const CC_FEE_RATE=0.06; // credit/debit card processing fee (6%)
 function computeTotals(){
   const items=[...state.cart.values()];
   const subtotal=items.reduce((a,x)=>a+x.unitPrice*x.qty,0);
@@ -1580,7 +1581,7 @@ function computeTotals(){
   const discounts=computeDiscounts();
   const totalDiscount=discounts.reduce((a,d)=>a+d.amount,0);
   const afterDiscounts=Math.max(0,subtotal-totalDiscount)+shipping;
-  const ccFee=0; // 3% card fee removed — 3thix shows its own processing fee at checkout
+  const ccFee=(state.paymentMethod==="Credit Card")?Math.round(afterDiscounts*CC_FEE_RATE*100)/100:0; // card fee added to total when paying by card
   const total=afterDiscounts+ccFee;
   return{subtotal,shipping,totalDiscount,discounts,ccFee,total,count:items.reduce((a,x)=>a+x.qty,0),lines:items.length};
 }
@@ -1604,7 +1605,7 @@ function renderCart(){
     let subs=[];
     if(t.shipping>0) subs.push("Incl. $15 shipping");
     if(t.totalDiscount>0) subs.push(`-${money(t.totalDiscount)} discounts`);
-    if(t.ccFee>0) subs.push(`+${money(t.ccFee)} CC fee`);
+    if(t.ccFee>0) subs.push(`+${money(t.ccFee)} card fee (6%)`);
     totalSubEl.textContent=subs.join(" · ")||"—";
   }
   // CC fee tile
