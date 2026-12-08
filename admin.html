@@ -392,19 +392,21 @@
     <!-- PAYMENTS PANEL -->
     <div class="panel" id="panel-payments">
       <div class="section-head">
-        <div class="section-title">Payments Received</div>
+        <div class="section-title">Payments</div>
         <div style="display:flex;gap:8px;">
           <button class="btn" onclick="loadOrders().then(renderPayments)">🔄 Refresh</button>
           <button class="btn success" onclick="printPayments()">🖨️ Print / Save PDF</button>
         </div>
       </div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Only paid orders appear here (anything not "Pending"). Newest first until you apply a filter.</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Paid and pending orders appear here. Pending = submitted but not yet paid or confirmed; it is never counted as money received. Newest first until you apply a filter.</div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px;">
         <div><div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Payment method</div>
           <details id="payMethodBox" style="position:relative;">
             <summary class="inline-select" id="payMethodLabel" style="cursor:pointer;list-style:none;min-width:170px;">All methods</summary>
             <div id="payMethodList" style="position:absolute;z-index:20;top:100%;left:0;margin-top:4px;min-width:200px;padding:8px 10px;border-radius:10px;background:#1a1a1a;border:1px solid rgba(255,255,255,.18);display:flex;flex-direction:column;gap:6px;font-size:12px;"></div>
           </details></div>
+        <div><div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Status</div>
+          <select class="inline-select" id="payStatus" onchange="renderPayments()"><option value="all">Paid + Pending</option><option value="paid">Paid only</option><option value="pending">Pending only</option></select></div>
         <div><div style="font-size:11px;color:var(--muted);margin-bottom:4px;">From</div>
           <input class="inline-input" type="date" id="payFrom" onchange="renderPayments()" /></div>
         <div><div style="font-size:11px;color:var(--muted);margin-bottom:4px;">To</div>
@@ -1785,6 +1787,7 @@ function togglePayMethod(name, on){
   renderPayments();
 }
 function isPaidOrder(o){ return (o.status||"Pending") !== "Pending" || !!o.cardPaid; }
+function isPendingOrder(o){ return !isPaidOrder(o); }
 function payDate(o){ return (o.cardPaidAt || o.submittedAt || "").slice(0,10); }
 function payMethodOf(o){ return o.paymentMethod || "Unknown"; }
 
@@ -1793,7 +1796,10 @@ function getFilteredPayments(){
   const f  = document.getElementById("payFrom").value;
   const t  = document.getElementById("payTo").value;
   const q  = document.getElementById("paySearch").value.trim().toLowerCase();
-  return allOrders.filter(isPaidOrder).filter(o => {
+  const st = (document.getElementById("payStatus")||{}).value || "all";
+  return allOrders.filter(o => {
+    if(st === "paid" && !isPaidOrder(o)) return false;
+    if(st === "pending" && !isPendingOrder(o)) return false;
     if(m.length && !m.includes(payMethodOf(o))) return false;
     const d = payDate(o);
     if(f && d < f) return false;
@@ -1809,6 +1815,7 @@ function getFilteredPayments(){
 function clearPaymentFilters(){
   payMethodSel = new Set();
   ["payFrom","payTo","paySearch"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("payStatus").value = "all";
   renderPayments();
 }
 
@@ -1820,29 +1827,31 @@ function paymentTable(list, emptyMsg){
       <td style="font-weight:900;">${esc(o.customerName||"—")}<div style="font-size:11px;color:var(--muted);font-weight:400;">${esc(o.customerEmail||"")}</div></td>
       <td style="font-size:12px;">${esc(o.orderRef||"—")}</td>
       <td style="font-size:12px;font-weight:900;">${esc(payMethodOf(o))}</td>
-      <td style="font-size:12px;">${esc(o.status||"—")}</td>
-      <td style="text-align:right;font-weight:900;">${money(o.total||0)}</td>
+      <td style="font-size:12px;">${isPendingOrder(o)?`<span style="color:var(--yellow);font-weight:900;">⏳ Pending</span>`:esc(o.status||"—")}</td>
+      <td style="text-align:right;font-weight:900;${isPendingOrder(o)?"color:var(--yellow);":""}">${money(o.total||0)}</td>
     </tr>`).join("")+`</tbody></table></div>`;
 }
 
 function renderPayments(){
   const listEl = document.getElementById("payMethodList");
   if(!listEl) return;
-  const methods = [...new Set(allOrders.filter(isPaidOrder).map(payMethodOf))].sort();
+  const methods = [...new Set(allOrders.map(payMethodOf))].sort();
   payMethodSel = new Set([...payMethodSel].filter(x => methods.includes(x)));
-  listEl.innerHTML = methods.map(x => `<label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" ${payMethodSel.has(x)?"checked":""} onchange="togglePayMethod(this.dataset.m, this.checked)" data-m="${esc(x)}" /> ${esc(x)}</label>`).join("") || `<span style="color:var(--muted);">No payments yet</span>`;
+  listEl.innerHTML = methods.map(x => `<label style="display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" ${payMethodSel.has(x)?"checked":""} onchange="togglePayMethod(this.dataset.m, this.checked)" data-m="${esc(x)}" /> ${esc(x)}</label>`).join("") || `<span style="color:var(--muted);">No orders yet</span>`;
   document.getElementById("payMethodLabel").textContent = payMethodSel.size ? [...payMethodSel].join(", ") : "All methods";
 
   const list  = getFilteredPayments();
   const cash  = list.filter(o => payMethodOf(o) === "Cash");
   const other = list.filter(o => payMethodOf(o) !== "Cash");
   const sum = a => a.reduce((x,o) => x + Number(o.total||0), 0);
+  const paid = a => a.filter(isPaidOrder), pend = a => a.filter(isPendingOrder);
+  const both = a => `Paid ${money(sum(paid(a)))} (${paid(a).length}) · Pending ${money(sum(pend(a)))} (${pend(a).length})`;
   document.getElementById("paymentsSummary").innerHTML =
-    `Total: ${money(sum(list))} (${list.length}) &nbsp;·&nbsp; Cash: ${money(sum(cash))} (${cash.length}) &nbsp;·&nbsp; Other: ${money(sum(other))} (${other.length})`;
+    `<span style="color:var(--green);">Received: ${money(sum(paid(list)))} (${paid(list).length})</span> &nbsp;·&nbsp; <span style="color:var(--yellow);">Pending: ${money(sum(pend(list)))} (${pend(list).length})</span> &nbsp;·&nbsp; Cash: ${money(sum(cash))} (${cash.length}) &nbsp;·&nbsp; Other: ${money(sum(other))} (${other.length})`;
   document.getElementById("paymentsCash").innerHTML =
-    `<div class="section-title" style="font-size:15px;margin-bottom:8px;">💵 Cash Payments — ${money(sum(cash))}</div>` + paymentTable(cash, "No cash payments match.");
+    `<div class="section-title" style="font-size:15px;margin-bottom:8px;">💵 Cash Payments — ${both(cash)}</div>` + paymentTable(cash, "No cash payments match.");
   document.getElementById("paymentsOther").innerHTML =
-    `<div class="section-title" style="font-size:15px;margin-bottom:8px;">💳 Other Payments — ${money(sum(other))}</div>` + paymentTable(other, "No other payments match.");
+    `<div class="section-title" style="font-size:15px;margin-bottom:8px;">💳 Other Payments — ${both(other)}</div>` + paymentTable(other, "No other payments match.");
 }
 
 function printPayments(){
@@ -1854,8 +1863,9 @@ function printPayments(){
   const f = document.getElementById("payFrom").value;
   const t = document.getElementById("payTo").value;
   const q = document.getElementById("paySearch").value.trim();
-  const filters = [f&&`From: ${f}`, t&&`To: ${t}`, q&&`Search: "${q}"`].filter(Boolean).join("  |  ");
-  const rows = a => a.length ? a.map(o => `<tr><td>${esc(payDate(o)||"—")}</td><td>${esc(o.customerName||"—")}</td><td>${esc(o.orderRef||"—")}</td><td>${esc(payMethodOf(o))}</td><td>${esc(o.status||"—")}</td><td style="text-align:right;">${money(o.total||0)}</td></tr>`).join("") : `<tr><td colspan="6" style="color:#777;">None</td></tr>`;
+  const stv = (document.getElementById("payStatus")||{}).value || "all";
+  const filters = [stv==="paid"&&"Paid only", stv==="pending"&&"Pending only", f&&`From: ${f}`, t&&`To: ${t}`, q&&`Search: "${q}"`].filter(Boolean).join("  |  ");
+  const rows = a => a.length ? a.map(o => `<tr><td>${esc(payDate(o)||"—")}</td><td>${esc(o.customerName||"—")}</td><td>${esc(o.orderRef||"—")}</td><td>${esc(payMethodOf(o))}</td><td>${isPendingOrder(o)?"PENDING":esc(o.status||"—")}</td><td style="text-align:right;">${money(o.total||0)}</td></tr>`).join("") : `<tr><td colspan="6" style="color:#777;">None</td></tr>`;
   const section = (title,a) => `<h2>${title} — ${money(sum(a))} (${a.length})</h2><table><thead><tr><th>Date</th><th>Customer</th><th>Order #</th><th>Method</th><th>Status</th><th style="text-align:right;">Amount</th></tr></thead><tbody>${rows(a)}</tbody></table>`;
   const w = window.open("","_blank");
   if(!w){ alert("Please allow pop-ups for this page to print."); return; }
@@ -1866,7 +1876,7 @@ function printPayments(){
   <h1>SavageCell Research — Payments Report</h1>
   <div class="meta">Generated: ${new Date().toLocaleString()}${filters ? `<br/>Filters: ${esc(filters)}` : ""}</div>
   ${section("Payments",list)}
-  <div class="tot">Grand total: ${money(sum(list))} (${list.length} payments)</div>
+  <div class="tot">Paid total: ${money(sum(list.filter(isPaidOrder)))} (${list.filter(isPaidOrder).length})${list.some(isPendingOrder)?`<br/>Pending (not yet paid): ${money(sum(list.filter(isPendingOrder)))} (${list.filter(isPendingOrder).length})`:""}</div>
   </body></html>`);
   w.document.close(); w.focus();
   setTimeout(() => w.print(), 300);
