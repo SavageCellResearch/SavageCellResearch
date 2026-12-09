@@ -861,7 +861,7 @@ let INV={};
 function stockOf(item,variant){const d=INV[invKey(item.id,variant.strength)];if(!d||!Array.isArray(d.lots)||!d.lots.length)return null;return d.lots.reduce((a,l)=>a+Math.max(0,Number(l.remaining)||0),0);}
 async function loadInventory(){try{const snap=await db.collection("inventory").get();INV={};snap.forEach(d=>{INV[d.id]=d.data();});}catch(e){INV={};}render();renderCart();}
 
-const state={cat:"all",q:"",sort:"featured",sectionView:false,detail:null,cart:new Map(),fulfillment:"pickup",paymentMethod:"",appliedCodes:[],firstOrderDiscount:false,activePromo:null};
+const state={cat:"all",q:"",sort:"featured",sectionView:false,detail:null,cart:new Map(),fulfillment:"pickup",paymentMethod:"",appliedCodes:[],firstOrderDiscount:false,activePromo:null,promoManual:false};
 const money=(n)=>`$${Number(n).toFixed(2)}`;
 const esc=(s)=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(msg){const el=document.getElementById("toast");el.textContent=msg;el.style.display="block";clearTimeout(toast._t);toast._t=setTimeout(()=>el.style.display="none",1400);}
@@ -1403,8 +1403,9 @@ document.getElementById("submitOrder").addEventListener("click",async()=>{
   const user=getSession();
   const orderRecord={date:new Date().toLocaleDateString(),total:t.total,lines:[...state.cart.values()].map(it=>`${it.name} × ${it.qty}`).join(", "),method:state.fulfillment,cartSnapshot:cartToArray(),customerName:name,customerEmail:email,customerPhone:phone,fulfillment:method,cartLines,paymentMethod:state.paymentMethod,orderRef,status:"Pending",trackingNumber:"",submittedAt:new Date().toISOString(),discounts:t.discounts.map(d=>d.label),discountTotal:t.totalDiscount};
   if(user) await Auth.addOrder(user.email,orderRecord);
-  // Mark discount codes as used
-  for(const c of state.appliedCodes){
+  // Mark discount codes as used (only if the code was the offer actually applied)
+  const codeWasApplied=t.discounts.some(d=>d.type==="code");
+  for(const c of (codeWasApplied?state.appliedCodes:[])){
     try{
       const ref=db.collection("discountCodes").doc(c.docId);
       const snap=await ref.get();
@@ -1417,6 +1418,7 @@ document.getElementById("submitOrder").addEventListener("click",async()=>{
   state.appliedCodes=[];
   state.firstOrderDiscount=false;
   state.activePromo=null;
+  state.promoManual=false;
 
   statusEl.className="order-status success";statusEl.textContent=state.paymentMethod==="Credit Card"
     ?"✅ Order received! Check your email shortly for your secure Pay Now link and delivery details."
@@ -1522,55 +1524,56 @@ function clearCart(){state.cart.clear();persistCart();renderCart();}
 const INJECTABLE_CATS = ["all","regulators","detox"];
 function isInjectable(cat){ return INJECTABLE_CATS.includes(cat); }
 
-/* ══ DISCOUNT ENGINE ══ */
-function computeDiscounts(){
+/* ══ DISCOUNT ENGINE ══
+   Only ONE offer applies per order: First Order 10%, a discount code, or the vial bulk/mix savings.
+   The biggest is pre-selected; the customer can switch if they qualify for more than one. */
+const PROMO_NAMES={first:"First Order — 10% Off",code:"Discount Code",bulk:"Bulk / Mix Vial Savings"};
+function discountGroups(){
   const items=[...state.cart.values()];
-  const discounts=[];
+  const subtotal=items.reduce((a,x)=>a+x.unitPrice*x.qty,0);
+  const g={first:[],code:[],bulk:[]};
 
-  // 1. First order discount 10% — only if no code applied, or explicitly chosen over a code
-  const hasCode = state.appliedCodes.length>0;
-  const hasFirstOrder = state.firstOrderDiscount;
-  const bothAvailable = hasCode && hasFirstOrder;
+  if(state.firstOrderDiscount && subtotal>0) g.first.push({label:"First Order 10% Off",amount:subtotal*0.10,type:"firstorder"});
 
-  if(hasFirstOrder && (!bothAvailable || state.activePromo==="first")){
-    const subtotal=items.reduce((a,x)=>a+x.unitPrice*x.qty,0);
-    discounts.push({label:"First Order 10% Off",amount:subtotal*0.10,type:"firstorder"});
+  for(const code of state.appliedCodes){
+    if(subtotal>0) g.code.push({label:`Code "${code.code}" ${code.pct}% Off`,amount:subtotal*(code.pct/100),type:"code",code:code.code});
   }
 
-  // 2. Code-based discounts — only if no first-order available, or explicitly chosen over first-order
-  if(hasCode && (!bothAvailable || state.activePromo==="code")){
-    for(const code of state.appliedCodes){
-      const subtotal=items.reduce((a,x)=>a+x.unitPrice*x.qty,0);
-      discounts.push({label:`Code "${code.code}" ${code.pct}% Off`,amount:subtotal*(code.pct/100),type:"code",code:code.code});
-    }
-  }
-
-  // 3. Vial bulk discounts — only injectable cats
+  // Vial bulk discounts — only injectable cats
   const injectableItems=items.filter(it=>isInjectable(it.cat));
-
-  // 5 mix vials 5% (5+ different injectable products) — applies to full injectable subtotal
   const uniqueInjectables=new Set(injectableItems.map(it=>it.itemId||it.name));
   if(uniqueInjectables.size>=5){
     const base=injectableItems.reduce((a,x)=>a+x.unitPrice*x.qty,0);
-    if(base>0) discounts.push({label:"5 Mix Vials 5% Off",amount:base*0.05,type:"mix5"});
+    if(base>0) g.bulk.push({label:"5 Mix Vials 5% Off",amount:base*0.05,type:"mix5"});
   }
-
-  // Per-product same-vial discounts
   for(const it of injectableItems){
-    if(!isInjectable(it.cat)) continue;
     const qty=it.qty;
     if(qty>=10){
-      // 10 same vial 20% on 10
-      const eligible=it.unitPrice*10;
-      discounts.push({label:`${it.name} x10 Bulk 20% Off`,amount:eligible*0.20,type:"bulk10",id:it.name});
+      g.bulk.push({label:`${it.name} x10 Bulk 20% Off`,amount:it.unitPrice*10*0.20,type:"bulk10",id:it.name});
     } else if(qty>=5){
-      // 5 same vial 10% on 5
-      const eligible=it.unitPrice*5;
-      discounts.push({label:`${it.name} x5 Bulk 10% Off`,amount:eligible*0.10,type:"bulk5",id:it.name});
+      g.bulk.push({label:`${it.name} x5 Bulk 10% Off`,amount:it.unitPrice*5*0.10,type:"bulk5",id:it.name});
     }
   }
-
-  return discounts;
+  return g;
+}
+function groupAmt(arr){return arr.reduce((a,d)=>a+d.amount,0);}
+function availablePromos(g){return ["code","first","bulk"].filter(k=>g[k].length>0);}
+function chosenPromo(g){
+  g=g||discountGroups();
+  const av=availablePromos(g);
+  if(!av.length){state.activePromo=null;state.promoManual=false;return null;}
+  if(av.length===1){state.activePromo=av[0];state.promoManual=false;return av[0];}
+  if(state.promoManual && av.includes(state.activePromo)) return state.activePromo;
+  // not chosen by the customer (or choice no longer available) -> pre-select the biggest
+  let best=av[0];
+  for(const k of av) if(groupAmt(g[k])>groupAmt(g[best])+0.0001) best=k;
+  state.activePromo=best;state.promoManual=false;
+  return best;
+}
+function computeDiscounts(){
+  const g=discountGroups();
+  const ch=chosenPromo(g);
+  return ch?g[ch]:[];
 }
 
 const CC_FEE_RATE=0.06; // credit/debit card processing fee (6%)
@@ -1637,25 +1640,26 @@ function renderCart(){
 
 function updatePromoSelector(){
   const wrap=document.getElementById("promoSelectorWrap");
-  const hasCode=state.appliedCodes.length>0;
-  const hasFirstOrder=state.firstOrderDiscount;
-  if(hasCode && hasFirstOrder){
-    wrap.style.display="block";
-    const codeLabel=document.getElementById("promoChoiceCodeLabel");
-    const codeNames=state.appliedCodes.map(c=>`"${c.code}" ${c.pct}% Off`).join(", ");
-    codeLabel.textContent=codeNames;
-    // Default to code if nothing chosen yet
-    if(!state.activePromo) state.activePromo="code";
-    document.getElementById("promoChoiceFirst").checked = state.activePromo==="first";
-    document.getElementById("promoChoiceCode").checked = state.activePromo==="code";
-  } else {
-    wrap.style.display="none";
-    if(!hasCode && !hasFirstOrder) state.activePromo=null;
-  }
+  const g=discountGroups();
+  const av=availablePromos(g);
+  if(av.length<2){wrap.style.display="none";return;}
+  const ch=chosenPromo(g);
+  let bestK=av[0];for(const k of av) if(groupAmt(g[k])>groupAmt(g[bestK])+0.0001) bestK=k;
+  const nameOf=k=>k==="code"?g.code.map(d=>d.label.replace(" Off","")).join(", ")+" Off":PROMO_NAMES[k];
+  wrap.style.display="block";
+  wrap.innerHTML=`<b style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#4ade80;display:block;margin-bottom:4px;">🎉 You qualify for ${av.length} offers — pick one</b>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Offers can't be combined. We've selected the biggest savings for you.</div>`+
+    av.map(k=>`<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);cursor:pointer;margin-bottom:6px;">
+      <input type="radio" name="promoChoice" value="${k}" ${k===ch?"checked":""} style="accent-color:#4ade80;" />
+      <span style="flex:1;">${esc(nameOf(k))}</span>
+      <b style="color:#4ade80;white-space:nowrap;">-${money(groupAmt(g[k]))}</b>${k===bestK?`<span style="font-size:10px;font-weight:900;background:rgba(74,222,128,.18);color:#4ade80;border-radius:99px;padding:2px 8px;">BEST</span>`:""}
+    </label>`).join("");
 }
-
-document.getElementById("promoChoiceFirst").addEventListener("change",()=>{ state.activePromo="first"; renderCart(); });
-document.getElementById("promoChoiceCode").addEventListener("change",()=>{ state.activePromo="code"; renderCart(); });
+document.getElementById("promoSelectorWrap").addEventListener("change",e=>{
+  const r=e.target.closest('input[name="promoChoice"]');
+  if(!r)return;
+  state.activePromo=r.value;state.promoManual=true;renderCart();
+});
 
 
 /* ══ DISCOUNT CODES ══ */
