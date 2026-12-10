@@ -3,8 +3,7 @@
 const ITEMS=[
   {id:"bpc157",name:"BPC-157",cat:"all",variants:[{strength:"10mg",price:40}]},
   {id:"tb500",name:"TB-500",cat:"all",variants:[{strength:"10mg",price:55}]},
-  {id:"bpctb55",name:"BPC/TB",cat:"all",variants:[{strength:"5mg/5mg",price:55}]},
-  {id:"bpctb1010",name:"BPC/TB",cat:"all",variants:[{strength:"10/10",price:75}]},
+  {id:"bpctb",name:"BPC/TB",cat:"all",variants:[{strength:"5mg/5mg",price:55},{strength:"10mg/10mg",price:75}]},
   {id:"klow50101010",name:"KLOW",cat:"all",variants:[{strength:"50/10/10/10",price:100}]},
   {id:"glow501010",name:"GLOW",cat:"all",variants:[{strength:"70mg",price:85}]},
   {id:"carg5",name:"Carg.",cat:"all",variants:[{strength:"5mg",price:60}]},
@@ -51,7 +50,9 @@ const ITEMS=[
 ];
 
 /* Inventory helpers (shared) */
-function invKey(id,strength){return String(id)+"__"+String(strength).replace(/[^A-Za-z0-9]+/g,"-");}
+// BPC/TB used to be two separate items; these keep their existing inventory records and image files working.
+const INV_LEGACY={"bpctb__5mg-5mg":"bpctb55__5mg-5mg","bpctb__10mg-10mg":"bpctb1010__10-10"};
+function invKey(id,strength){const k=String(id)+"__"+String(strength).replace(/[^A-Za-z0-9]+/g,"-");return INV_LEGACY[k]||k;}
 const INV_META={};
 ITEMS.forEach(it=>it.variants.forEach(v=>{INV_META[invKey(it.id,v.strength)]={itemId:it.id,name:it.name,strength:v.strength};}));
 
