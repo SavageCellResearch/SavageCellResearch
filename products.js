@@ -57,3 +57,8 @@ const INV_META={};
 ITEMS.forEach(it=>it.variants.forEach(v=>{INV_META[invKey(it.id,v.strength)]={itemId:it.id,name:it.name,strength:v.strength};}));
 
 function imgFor(item,variant){return "images/"+invKey(item.id,variant.strength).toLowerCase()+".webp";}
+
+// Disclaimer-package notices (Block 6 = investigational, Block 7 = compounding review). Confirm lists with counsel before each publication cycle.
+const NOTICE_INVESTIGATIONAL=["ta1","kiss10","mt2","cjcdac5","cjcip55","ipam10","aod5","semax","selank","epith50","dsip"];
+const NOTICE_COMPOUNDING=["bpc157","tb500","bpctb","klow50101010","glow501010","motsc10","kpv10","semax","selank","epith50","ipam10","cjcdac5","cjcnodac5","cjcip55","ta1","aod5","amino1mq50","aminoTab","ghkcu100"];
+const NOTICE_BLENDS=["bpctb","klow50101010","glow501010","cjcip55"];
