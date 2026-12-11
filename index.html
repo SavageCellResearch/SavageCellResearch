@@ -1476,7 +1476,7 @@ function buildSections(){
 function openDetail(item,variant){
   state.detail={item,variant};
   document.getElementById("dTitle").textContent=item.name;
-  document.getElementById("dDesc").textContent=CAT_DESC[item.cat]||"";
+  document.getElementById("dDesc").textContent=item.desc||CAT_DESC[item.cat]||"";
   document.getElementById("dMeta").innerHTML=`${item.cat==="all"?"":`<span class="pill red">${esc(getCatLabel(item.cat))}</span>`}<span class="pill">${esc(item.id.toUpperCase())}</span><span class="pill">${item.variants.length} option${item.variants.length>1?"s":""}</span>`;
   document.getElementById("dNote").innerHTML=`<b style="color:#fff">Line item:</b><br>${esc(item.name)} — ${esc(variant.strength)} — ${money(variant.price)}<br><br><span style="color:rgba(242,242,242,.78)">Add to cart to see totals.</span>`;
   updateDetailVariant(variant);
