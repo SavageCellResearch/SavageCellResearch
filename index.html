@@ -278,6 +278,16 @@
     .card .footer .btn.primary:disabled{background:#2a2b33;border-color:#2a2b33;}
     .tag.mono{display:none;}
     a.btn{text-decoration:none;}
+
+    /* ===== LEGAL / DISCLAIMERS ===== */
+    .legalbox{border:1px solid var(--border);background:#0b0c0f;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:12px;line-height:1.55;color:#c9c9d1;}
+    .legalbox p{margin:0 0 8px;} .legalbox p:last-child{margin:0;}
+    .attest{display:flex;gap:10px;align-items:flex-start;font-size:11.5px;line-height:1.5;color:#c9c9d1;margin:6px 0 2px;cursor:pointer;}
+    .attest input{width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:var(--red);}
+    .legalFooter{margin-top:34px;padding:22px 0 12px;border-top:1px solid rgba(255,255,255,.08);font-size:12px;line-height:1.6;color:var(--muted);}
+    .legalFooter .lf-main{margin:0 0 10px;}
+    .legalFooter .lf-more{margin:0 0 10px;} .legalFooter .lf-more summary{cursor:pointer;font-weight:800;color:#d4d4da;} .legalFooter .lf-more p{margin:8px 0 0;}
+    .legalFooter a{color:#e8e8ee;} .legalFooter .lf-links,.legalFooter .lf-co{margin-top:6px;font-weight:700;}
     .hero2{background:#050506;}
     .heroVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:right center;z-index:0;}
     .heroShade{position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(5,5,6,.78) 0%,rgba(5,5,6,.35) 45%,rgba(5,5,6,0) 70%);pointer-events:none;}
@@ -297,15 +307,13 @@
 
 <!-- AGE GATE -->
 <div class="overlay hidden" id="ageGate" style="background:rgba(0,0,0,.92);z-index:9999;">
-  <div class="overlay-box" style="max-width:520px;text-align:center;padding:36px 32px;">
-    <h2 style="font-size:22px;font-weight:900;color:#f2f2f2;margin:0 0 16px;">Please Read &amp; Acknowledge to Enter</h2>
-    <p style="font-size:16px;color:#d4d4d4;line-height:1.6;margin:0 0 20px;">You must at least be <strong style="color:#fff;">21 years of age</strong> and purchasing for <strong style="color:#fff;">lawful laboratory research purposes only.</strong></p>
-    <p style="font-size:15px;color:#a9a9b5;margin:0 0 24px;">Are you at least 21 years or older?</p>
-    <div style="display:flex;gap:12px;justify-content:center;margin-bottom:24px;">
+  <div class="overlay-box" style="max-width:600px;max-height:92vh;overflow:auto;text-align:center;padding:30px 28px;">
+    <h2 style="font-size:20px;font-weight:900;color:#f2f2f2;margin:0 0 14px;">Please Read &amp; Acknowledge to Enter</h2>
+    <div style="max-height:46vh;overflow:auto;text-align:left;font-size:13px;color:#d4d4d4;line-height:1.6;margin:0 0 18px;padding:12px 14px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.03);">SAVAGECELL RESEARCH NOTICE: ALL MATERIALS ARE FOR PROFESSIONAL LABORATORY RESEARCH PURPOSES ONLY. By proceeding to this site, you formally acknowledge and accept the following conditions. <b>Age Verification:</b> you certify that you are a minimum of 21 years of age. <b>Permitted Applications:</b> all items are supplied exclusively for in vitro research and analytical study. Products are strictly prohibited from being used as dietary supplements, cosmetic ingredients, or for human or animal consumption. <b>Disclaimer of Liability:</b> SavageCell Research LLC is not a medical facility, pharmacy, or healthcare provider. We do not offer medical guidance, clinical advice, reconstitution instructions, or dosage recommendations. <b>Regulatory Responsibility:</b> it is the researcher’s sole obligation to ensure all substances are managed in compliance with institutional safety standards and all applicable regulations. <b>Transaction Policy:</b> cancellations, returns and refunds are handled as described in our Return and Refund Policy. By selecting “I Agree,” you affirm that you are at least 21 years of age and that you have reviewed and consented to our full <a href="terms.html" target="_blank" rel="noopener" style="color:#fff;">Terms and Conditions</a> and <a href="returns.html" target="_blank" rel="noopener" style="color:#fff;">Return and Refund Policy</a>.</div>
+    <div style="display:flex;gap:12px;justify-content:center;margin-bottom:8px;">
       <button id="ageConfirm" style="padding:12px 28px;border-radius:10px;border:none;background:linear-gradient(180deg,rgba(208,21,31,.9),rgba(167,14,22,.9));color:#fff;font-weight:900;font-size:15px;cursor:pointer;">I Agree</button>
       <button id="ageDeny" style="padding:12px 28px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#f2f2f2;font-weight:900;font-size:15px;cursor:pointer;">I Don't Agree</button>
     </div>
-    <p style="font-size:11px;color:#7d7d89;line-height:1.6;margin:0;">Entry and purchase require confirmation that materials are acquired solely for lawful scientific, laboratory, analytical, in-vitro research. All products are supplied strictly for research chemicals. They are not drugs, foods, cosmetics, dietary supplements, or medical products. No product is intended for human or veterinary use, administration, diagnosis, treatment, or consumption. Products have not been evaluated by the FDA.</p>
     <div class="overlay-err" id="ageErr" style="margin-top:12px;"></div>
   </div>
 </div>
@@ -475,9 +483,11 @@
   <section id="sectionView" style="display:none;margin-top:18px;"></section>
   <section class="grid" id="grid" aria-label="Catalog results"></section>
   <div id="empty" style="display:none;margin-top:16px;border:1px dashed rgba(255,255,255,.18);border-radius:16px;padding:22px;background:rgba(0,0,0,.20);color:var(--muted);font-weight:850;">No matches. Try fewer words, or clear filters.</div>
-  <footer style="margin-top:30px;padding:24px 0 10px;border-top:1px solid rgba(255,255,255,.08);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
-    <div style="font-size:13px;color:var(--muted);font-weight:850;">© 2025 SavageCell Research. All rights reserved.</div>
-    <div style="font-size:13px;color:var(--muted);font-weight:850;">Questions? <a href="mailto:savagecellresearch@gmail.com" style="color:var(--ember);text-decoration:none;font-weight:900;">savagecellresearch@gmail.com</a></div>
+  <footer class="legalFooter">
+    <p class="lf-main">All products sold by SavageCell Research LLC are intended exclusively for in vitro research, laboratory testing, and non-clinical research applications. Products are not intended for human or veterinary use. Products are not FDA-approved drugs and have not been evaluated by FDA for safety or efficacy for any use. SavageCell Research LLC is a research chemical supplier. It is not a 503A compounding pharmacy or a 503B outsourcing facility, it is not a pharmacy or healthcare provider, and it does not provide medical advice. No product is intended to diagnose, treat, cure, mitigate, or prevent any disease. These chemicals are not intended to be drugs, medications, or pharmaceutical preparations as defined by 21 U.S.C. § 321.</p>
+    <details class="lf-more"><summary>Regulatory notice</summary><p>These chemicals are not intended to be drugs, medications, or pharmaceutical preparations as defined by the United States Code (21 U.S.C. § 321). Products have not been evaluated, approved, or registered by the U.S. Food and Drug Administration for any purpose. Products are not intended to diagnose, treat, cure, mitigate, or prevent any disease or condition. SavageCell Research LLC is not a compounding pharmacy or outsourcing facility as defined under Sections 503A or 503B of the Federal Food, Drug, and Cosmetic Act. The information provided on this website has not been subjected to review or evaluation by the FDA. The use of these materials is restricted to in vitro and laboratory experimental applications only. “Research Use Only” is a labeling convention used by SavageCell Research LLC. It is not a designation, approval, exemption, or safe harbor recognized by the FDA, and it confers no regulatory status on any product.</p></details>
+    <div class="lf-links"><a href="terms.html">Terms and Conditions</a> · <a href="returns.html">Return and Refund Policy</a></div>
+    <div class="lf-co">© 2026 SavageCell Research LLC · Des Moines, Iowa, USA · <a href="mailto:savagecellresearch@gmail.com">savagecellresearch@gmail.com</a></div>
   </footer>
 </main>
 
@@ -582,6 +592,7 @@
           <div class="f-group" style="margin-bottom:0;"><label style="font-size:12px;color:var(--muted);font-weight:850;">Your Email <span style="color:var(--red);">*</span></label><input class="f-input" id="orderEmail" type="email" placeholder="you@example.com" style="font-size:13px;padding:10px 14px;" /></div>
           <div class="f-group" style="margin-bottom:0;"><label style="font-size:12px;color:var(--muted);font-weight:850;">Phone Number <span style="color:var(--red);">*</span></label><input class="f-input" id="orderPhone" type="tel" placeholder="(555) 555-5555" style="font-size:13px;padding:10px 14px;" /></div>
           <div class="f-group" style="margin-bottom:0;"><label style="font-size:12px;color:var(--muted);font-weight:850;">Notes (optional)</label><input class="f-input" id="orderNotes" placeholder="Any special instructions…" style="font-size:13px;padding:10px 14px;" /></div>
+          <label class="attest"><input type="checkbox" id="attestBox"><span>By checking this box, I certify and represent that: (1) I am at least 21 years of age; (2) I am purchasing these products exclusively for in vitro research, laboratory testing, or non-clinical research applications; (3) I will not use these products for human consumption, self-administration, veterinary use, or any therapeutic, diagnostic, or clinical purpose; (4) I understand that these products are not FDA-approved and are not intended to treat, cure, prevent, or diagnose any disease; (5) I understand that “Research Use Only” is not an FDA designation and confers no regulatory status; (6) I understand that SavageCell Research LLC makes no therapeutic claims regarding any product and will not provide guidance on human use, dosing, or administration; (7) I agree to comply with all applicable federal, state, and local laws governing the purchase, possession, and use of research chemicals; and (8) I agree to the <a href="terms.html" target="_blank" rel="noopener" style="color:#fff;">Terms and Conditions</a> and <a href="returns.html" target="_blank" rel="noopener" style="color:#fff;">Return and Refund Policy</a>.</span></label>
           <button class="btn primary" id="submitOrder" style="width:100%;justify-content:center;padding:13px;margin-top:4px;">📨 Send Order to SavageCell</button>
         </div>
       </div>
@@ -608,6 +619,7 @@
         <div class="d-meta" id="dMeta"></div>
         <p class="d-desc" id="dDesc"></p>
         <div class="divider"></div>
+        <div id="dNotice" class="legalbox"></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
           <div><div style="font-weight:980;font-size:22px" id="dPrice">$0.00</div><div style="color:var(--muted);font-weight:850;font-size:13px" id="dStrength">—</div></div>
           <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" id="addToCart">🛒 Add to Cart</button><button class="btn" id="copyLine">📋 Copy line</button></div>
@@ -872,6 +884,14 @@ function itemMinPrice(it){return Math.min(...it.variants.map(v=>Number(v.price))
 function itemMaxPrice(it){return Math.max(...it.variants.map(v=>Number(v.price)));}
 function matches(it,q){if(!q)return true;const hay=[it.name,it.cat,...it.variants.map(v=>`${v.strength} ${v.price}`)].join(" ").toLowerCase();return hay.includes(q.toLowerCase());}
 function inCat(it,cat){if(cat==="all")return true;return it.cat===cat;}
+const ATTEST_TEXT="By checking this box, I certify and represent that: (1) I am at least 21 years of age; (2) I am purchasing these products exclusively for in vitro research, laboratory testing, or non-clinical research applications; (3) I will not use these products for human consumption, self-administration, veterinary use, or any therapeutic, diagnostic, or clinical purpose; (4) I understand that these products are not FDA-approved and are not intended to treat, cure, prevent, or diagnose any disease; (5) I understand that \u201cResearch Use Only\u201d is not an FDA designation and confers no regulatory status; (6) I understand that SavageCell Research LLC makes no therapeutic claims regarding any product and will not provide guidance on human use, dosing, or administration; (7) I agree to comply with all applicable federal, state, and local laws governing the purchase, possession, and use of research chemicals; and (8) I agree to the Terms and Conditions and Return and Refund Policy.";
+const LEGAL_B3="IMPORTANT: This product is a research chemical sold exclusively for in vitro research, laboratory testing, and non-clinical research applications. It is not an FDA-approved drug. It is not intended to diagnose, treat, cure, mitigate, or prevent any disease or medical condition. Not for human or veterinary use. Purchaser assumes full responsibility for compliance with all applicable federal, state, and local regulations governing the acquisition and use of research chemicals.";
+function noticeHTML(item){
+  const bl=NOTICE_BLENDS.includes(item.id),parts=[`<p>${LEGAL_B3}</p>`];
+  if(NOTICE_INVESTIGATIONAL.includes(item.id)) parts.push(`<p>${bl?esc(item.name)+" contains investigational compounds that have been studied in clinical trials but have not received FDA approval for any indication.":esc(item.name)+" is an investigational compound that has been studied in clinical trials but has not received FDA approval for any indication."} This product is provided exclusively as a research chemical and is not a pharmaceutical product. It is not a substitute for, equivalent to, or affiliated with any FDA-approved medication.</p>`);
+  if(NOTICE_COMPOUNDING.includes(item.id)) parts.push(`<p>${bl?"The compounds in this product are":"This compound is"} not the subject of an approved new drug application and ${bl?"do":"does"} not appear on FDA’s list of bulk drug substances that may be used in compounding under section 503A of the Federal Food, Drug, and Cosmetic Act. ${bl?"This product is":"It is"} sold exclusively as a research chemical and is not a compounded pharmaceutical product. ${bl?"It has":"It has"} not been evaluated by FDA for safety or efficacy for any use. SavageCell Research LLC is not a pharmacy, compounding facility, outsourcing facility, or pharmaceutical manufacturer.</p>`);
+  return parts.join("");
+}
 function getCatLabel(key){return(CATS.find(c=>c.key===key)||{}).label||key;}
 function sortItems(list,sort){const a=[...list];if(sort==="nameAsc")a.sort((x,y)=>x.name.localeCompare(y.name));if(sort==="nameDesc")a.sort((x,y)=>y.name.localeCompare(x.name));if(sort==="priceAsc")a.sort((x,y)=>itemMinPrice(x)-itemMinPrice(y));if(sort==="priceDesc")a.sort((x,y)=>itemMaxPrice(y)-itemMaxPrice(x));if(sort==="featured"){const rank={all:1,regulators:2,detox:3,tabs:4,supplies:5,kits:6};a.sort((x,y)=>(rank[x.cat]||99)-(rank[y.cat]||99));}return a;}
 
@@ -1372,6 +1392,7 @@ document.getElementById("submitOrder").addEventListener("click",async()=>{
   if(!name||!email){statusEl.className="order-status error";statusEl.textContent="Please enter your name and email.";return;}
   if(!phone){statusEl.className="order-status error";statusEl.textContent="Please enter your phone number.";return;}
   if(!state.paymentMethod){statusEl.className="order-status error";statusEl.textContent="Please select a payment method.";return;}
+  if(!document.getElementById("attestBox").checked){statusEl.className="order-status error";statusEl.textContent="Please read and check the research-use acknowledgment above to place your order.";return;}
   if(state.cart.size===0){statusEl.className="order-status error";statusEl.textContent="Your cart is empty.";return;}
   if(state.fulfillment==="ship"&&(!shipStreet||!shipCity||!shipState||!shipZip)){statusEl.className="order-status error";statusEl.textContent="Please fill in all shipping address fields (Street, City, State, ZIP).";return;}
 
@@ -1404,8 +1425,9 @@ document.getElementById("submitOrder").addEventListener("click",async()=>{
   }
 
   const user=getSession();
-  const orderRecord={date:new Date().toLocaleDateString(),total:t.total,lines:[...state.cart.values()].map(it=>`${it.name} × ${it.qty}`).join(", "),method:state.fulfillment,cartSnapshot:cartToArray(),customerName:name,customerEmail:email,customerPhone:phone,fulfillment:method,cartLines,paymentMethod:state.paymentMethod,orderRef,status:"Pending",trackingNumber:"",submittedAt:new Date().toISOString(),discounts:t.discounts.map(d=>d.label),discountTotal:t.totalDiscount};
+  const orderRecord={date:new Date().toLocaleDateString(),total:t.total,lines:[...state.cart.values()].map(it=>`${it.name} × ${it.qty}`).join(", "),method:state.fulfillment,cartSnapshot:cartToArray(),customerName:name,customerEmail:email,customerPhone:phone,fulfillment:method,cartLines,paymentMethod:state.paymentMethod,orderRef,status:"Pending",trackingNumber:"",submittedAt:new Date().toISOString(),discounts:t.discounts.map(d=>d.label),discountTotal:t.totalDiscount,attestation:{accepted:true,version:"2026-12-11",acceptedAt:new Date().toISOString(),text:ATTEST_TEXT}};
   if(user) await Auth.addOrder(user.email,orderRecord);
+  document.getElementById("attestBox").checked=false;
   // Mark discount codes as used (only if the code was the offer actually applied)
   const codeWasApplied=t.discounts.some(d=>d.type==="code");
   for(const c of (codeWasApplied?state.appliedCodes:[])){
@@ -1449,14 +1471,14 @@ function render(scrollAfter=false){
   list.forEach(it=>{
     const minP=itemMinPrice(it),maxP=itemMaxPrice(it),range=(minP===maxP)?money(minP):`${money(minP)}–${money(maxP)}`;
     const card=document.createElement("article");card.className="card";
-    card.innerHTML=`<div class="pimg"><img src="${esc(imgFor(it,it.variants[0]))}" alt="${esc(it.name)}" loading="lazy" onerror="this.parentNode.style.display='none'"></div><div class="top"><div style="min-width:0"><h3 class="name">${esc(it.name)}</h3><div class="tagrow">${it.cat==="all"?"":`<span class="tag red">${esc(getCatLabel(it.cat))}</span>`}</div></div><div class="price">${it.variants.length>1?`<small>From</small>${money(minP)}`:money(minP)}</div></div><div class="mid"><div class="strengths">${it.variants.map((v,i)=>`<button class="strength" data-idx="${i}">${esc(v.strength)}</button>`).join("")}</div></div><div class="footer"><button class="btn primary" data-add="1">🛒 Add to cart</button></div>`;
+    card.innerHTML=`<div class="pimg"><img src="${esc(imgFor(it,it.variants[0]))}" alt="${esc(it.name)}" loading="lazy" onerror="this.parentNode.style.display='none'"></div><div class="top"><div style="min-width:0"><h3 class="name">${esc(it.name)}</h3><div class="tagrow">${it.cat==="all"?"":`<span class="tag red">${esc(getCatLabel(it.cat))}</span>`}</div></div><div class="price">${it.variants.length>1?`<small>From</small>${money(minP)}`:money(minP)}</div></div><div class="mid"><div class="strengths">${it.variants.map((v,i)=>`<button class="strength" data-idx="${i}">${esc(v.strength)}</button>`).join("")}</div></div><div class="footer"><button class="btn primary" data-add="1">View details</button></div>`;
     it._active=0;
     card.querySelectorAll(".strength").forEach(btn=>{btn.onclick=()=>{card.querySelectorAll(".strength").forEach(b=>b.dataset.active="false");btn.dataset.active="true";it._active=Number(btn.dataset.idx);if(card._rs)card._rs();const v=it.variants[it._active];card.querySelector(".price").innerHTML=`<small>${esc(v.strength)}</small>${money(v.price)}`;const pim=card.querySelector(".pimg img");if(pim){pim.parentNode.style.display="";pim.src=imgFor(it,v);}};});
     const first=card.querySelector(".strength");if(first)first.dataset.active="true";
     card.onclick=(e)=>{if(e.target.closest("button"))return;openDetail(it,it.variants[it._active||0]);};
     const addBtn=card.querySelector("[data-add]");
-    addBtn.onclick=()=>{if(addToCart(it,it.variants[it._active||0])!==false)toast("Added to cart");};
-    card._rs=()=>{const sk=stockOf(it,it.variants[it._active||0]),out=(sk!==null&&sk<=0);addBtn.disabled=out;addBtn.textContent=out?"Out of stock":"🛒 Add to cart";addBtn.style.opacity=out?".5":"";const pm=card.querySelector(".pimg"),iv=INV[invKey(it.id,it.variants[it._active||0].strength)],old=pm&&pm.querySelector(".coaBadge");if(old)old.remove();if(pm&&iv&&iv.coa){const bd=document.createElement("div");bd.className="coaBadge";bd.textContent="✓ COA available";pm.appendChild(bd);}};
+    addBtn.onclick=()=>openDetail(it,it.variants[it._active||0]);
+    card._rs=()=>{const sk=stockOf(it,it.variants[it._active||0]),out=(sk!==null&&sk<=0);addBtn.textContent="View details";addBtn.disabled=false;addBtn.style.opacity="";const pm=card.querySelector(".pimg"),iv=INV[invKey(it.id,it.variants[it._active||0].strength)],old=pm&&pm.querySelector(".coaBadge");if(old)old.remove();if(pm&&iv&&iv.coa){const bd=document.createElement("div");bd.className="coaBadge";bd.textContent="✓ COA available";pm.appendChild(bd);}};
     card._rs();
     grid.appendChild(card);
   });
@@ -1477,6 +1499,7 @@ function openDetail(item,variant){
   state.detail={item,variant};
   document.getElementById("dTitle").textContent=item.name;
   document.getElementById("dDesc").textContent=item.desc||CAT_DESC[item.cat]||"";
+  document.getElementById("dNotice").innerHTML=noticeHTML(item);
   document.getElementById("dMeta").innerHTML=`${item.cat==="all"?"":`<span class="pill red">${esc(getCatLabel(item.cat))}</span>`}<span class="pill">${esc(item.id.toUpperCase())}</span><span class="pill">${item.variants.length} option${item.variants.length>1?"s":""}</span>`;
   document.getElementById("dNote").innerHTML=`<b style="color:#fff">Line item:</b><br>${esc(item.name)} — ${esc(variant.strength)} — ${money(variant.price)}<br><br><span style="color:rgba(242,242,242,.78)">Add to cart to see totals.</span>`;
   updateDetailVariant(variant);
